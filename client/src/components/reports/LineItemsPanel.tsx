@@ -67,12 +67,17 @@ export function LineItemsPanel({
 
   const openEditForm = (item: LineItem) => {
     const cid =
-      typeof item.clientId === 'object' ? item.clientId._id : item.clientId;
-    const pid = item.projectId
-      ? typeof item.projectId === 'object'
+      typeof item.clientId === 'object' && item.clientId
+        ? item.clientId._id
+        : typeof item.clientId === 'string'
+          ? item.clientId
+          : '';
+    const pid =
+      typeof item.projectId === 'object' && item.projectId
         ? item.projectId._id
-        : item.projectId
-      : '';
+        : typeof item.projectId === 'string'
+          ? item.projectId
+          : '';
     setEditingId(item._id);
     setClientId(cid);
     setProjectId(pid);
@@ -131,7 +136,12 @@ export function LineItemsPanel({
 
   const filteredProjects = clientId
     ? projects.filter((p) => {
-        const pClientId = typeof p.clientId === 'object' ? p.clientId._id : p.clientId;
+        const pClientId =
+          typeof p.clientId === 'object' && p.clientId
+            ? p.clientId._id
+            : typeof p.clientId === 'string'
+              ? p.clientId
+              : '';
         return pClientId === clientId;
       })
     : projects;

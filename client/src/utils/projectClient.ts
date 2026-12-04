@@ -1,5 +1,6 @@
 import type { Project, ProjectTask } from '../types';
 import { clientPrimaryName, compareClientDisplay } from './clientDisplay';
+import { taskProjectId } from './projectTasks';
 
 export function projectClientId(project: Project): string {
   return typeof project.clientId === 'object' && project.clientId
@@ -76,8 +77,8 @@ export function openTasksByProject(
   const map: Record<string, ProjectTask[]> = {};
   for (const task of tasks) {
     if (task.status === 'COMPLETED') continue;
-    const pid =
-      typeof task.projectId === 'object' ? task.projectId._id : task.projectId;
+    const pid = taskProjectId(task);
+    if (!pid) continue;
     if (!map[pid]) map[pid] = [];
     map[pid].push(task);
   }

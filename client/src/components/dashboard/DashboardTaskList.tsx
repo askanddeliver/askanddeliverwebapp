@@ -29,7 +29,7 @@ import {
   GripVertical,
 } from 'lucide-react';
 import type { Project, ProjectTask } from '../../types';
-import { sortProjectTasksByOrder } from '../../utils/projectTasks';
+import { sortProjectTasksByOrder, taskProjectId } from '../../utils/projectTasks';
 import { clientPrimaryName } from '../../utils/clientDisplay';
 
 interface DashboardTaskListProps {
@@ -90,8 +90,8 @@ function buildGroups(projects: Project[], tasks: ProjectTask[]): ClientGroup[] {
   );
 
   const openTasks = tasks.filter((t) => {
-    const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
-    if (!activeIds.has(pid)) return false;
+    const pid = taskProjectId(t);
+    if (!pid || !activeIds.has(pid)) return false;
     return t.status === 'TODO' || t.status === 'IN_PROGRESS';
   });
 
@@ -101,16 +101,16 @@ function buildGroups(projects: Project[], tasks: ProjectTask[]): ClientGroup[] {
   >();
 
   for (const task of openTasks) {
-    const pid = typeof task.projectId === 'object' ? task.projectId._id : task.projectId;
+    const pid = taskProjectId(task);
     const project = projectById.get(pid);
     if (!project) continue;
 
     const clientSortKey =
-      typeof project.clientId === 'object'
+      typeof project.clientId === 'object' && project.clientId
         ? project.clientId._id
         : `__noclient__${project._id}`;
     const clientName =
-      typeof project.clientId === 'object'
+      typeof project.clientId === 'object' && project.clientId
         ? clientPrimaryName(project.clientId) || 'Unknown client'
         : 'Unknown client';
 
@@ -401,7 +401,8 @@ export function DashboardTaskList({
   const totalOpen = useMemo(
     () =>
       projectTasks.filter((t) => {
-        const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
+        const pid = taskProjectId(t);
+        if (!pid) return false;
         const proj = projects.find((p) => p._id === pid);
         return (
           proj?.status === 'ACTIVE' &&

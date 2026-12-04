@@ -123,7 +123,12 @@ export function TimeBlockEditorModal({
     ? projects.filter((p) => p.status === 'ACTIVE' || p.status === 'PAUSED')
     : draft.clientId
       ? projects.filter((p) => {
-          const c = typeof p.clientId === 'object' ? p.clientId._id : p.clientId;
+          const c =
+            typeof p.clientId === 'object' && p.clientId
+              ? p.clientId._id
+              : typeof p.clientId === 'string'
+                ? p.clientId
+                : '';
           return c === draft.clientId && p.status === 'ACTIVE';
         })
       : [];
@@ -214,7 +219,7 @@ export function TimeBlockEditorModal({
                   const pid = e.target.value;
                   const p = projects.find((x) => x._id === pid);
                   const cid =
-                    p && typeof p.clientId === 'object'
+                    p && typeof p.clientId === 'object' && p.clientId
                       ? p.clientId._id
                       : p?.clientId
                         ? String(p.clientId)
@@ -229,7 +234,9 @@ export function TimeBlockEditorModal({
                 <option value="">— None —</option>
                 {clientProjects.map((p) => (
                   <option key={p._id} value={p._id}>
-                    {typeof p.clientId === 'object' ? `${clientPrimaryName(p.clientId)} · ` : ''}
+                    {typeof p.clientId === 'object' && p.clientId
+                      ? `${clientPrimaryName(p.clientId)} · `
+                      : ''}
                     {p.title}
                   </option>
                 ))}
@@ -250,7 +257,11 @@ export function TimeBlockEditorModal({
                     const cid = e.target.value;
                     const first = projects.find((p) => {
                       const c =
-                        typeof p.clientId === 'object' ? p.clientId._id : p.clientId;
+                        typeof p.clientId === 'object' && p.clientId
+                          ? p.clientId._id
+                          : typeof p.clientId === 'string'
+                            ? p.clientId
+                            : '';
                       return c === cid && p.status === 'ACTIVE';
                     });
                     onDraftChange({
@@ -281,7 +292,7 @@ export function TimeBlockEditorModal({
                     const pid = e.target.value;
                     const p = projects.find((x) => x._id === pid);
                     const cid =
-                      p && typeof p.clientId === 'object'
+                      p && typeof p.clientId === 'object' && p.clientId
                         ? p.clientId._id
                         : p?.clientId
                           ? String(p.clientId)

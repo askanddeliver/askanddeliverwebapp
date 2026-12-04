@@ -34,7 +34,11 @@ export function ReportFilters({
   const filteredProjects = clientId
     ? projects.filter((p) => {
         const pClientId =
-          typeof p.clientId === 'object' ? p.clientId._id : p.clientId;
+          typeof p.clientId === 'object' && p.clientId
+            ? p.clientId._id
+            : typeof p.clientId === 'string'
+              ? p.clientId
+              : '';
         return pClientId === clientId;
       })
     : projects;

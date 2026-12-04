@@ -1,7 +1,9 @@
 import type { ProjectTask } from '../types';
+import { populatedRefId } from './timeEntries';
 
+/** Resolves task.projectId whether string, populated, or null (deleted project). */
 export function taskProjectId(task: ProjectTask): string {
-  return typeof task.projectId === 'object' ? task.projectId._id : task.projectId;
+  return populatedRefId(task.projectId) || '';
 }
 
 /** Per-project priority: `order` ascending, then newest first when order ties (e.g. legacy duplicates). */

@@ -3,6 +3,7 @@ import { Play, X } from 'lucide-react';
 import type { TimeEntry, Project, TaskType, ProjectTask, User } from '../../types';
 import { projectClientId, uniqueClientsFromProjects } from '../../utils/projectClient';
 import { clientOptionLabel } from '../../utils/clientDisplay';
+import { taskProjectId } from '../../utils/projectTasks';
 
 export interface EntryModalSaveData {
   projectId: string;
@@ -67,10 +68,7 @@ export function EntryModal({
 
   // Filter project tasks by selected project
   const filteredTasks = projectId
-    ? projectTasks.filter((t) => {
-        const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
-        return pid === projectId;
-      })
+    ? projectTasks.filter((t) => taskProjectId(t) === projectId)
     : [];
 
   const assignedOptions = (() => {

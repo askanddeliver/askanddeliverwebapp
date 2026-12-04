@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { projectsApi, projectTasksApi, timeEntriesApi } from '../services/api';
 import { formatDurationHuman } from '../utils/calculations';
-import { sortProjectTasksByOrder } from '../utils/projectTasks';
+import { sortProjectTasksByOrder, taskProjectId } from '../utils/projectTasks';
+import { populatedRefId } from '../utils/timeEntries';
 import type { Project, ProjectTask, TimeEntry } from '../types';
 
 type TabId = 'overview' | 'tasks';
@@ -65,8 +66,8 @@ function InternalWorkspace() {
 
   const internalEntries = useMemo(() => {
     return entries.filter((e) => {
-      const pid = typeof e.projectId === 'object' ? e.projectId._id : e.projectId;
-      return internalProjectIds.has(pid);
+      const pid = populatedRefId(e.projectId);
+      return pid ? internalProjectIds.has(pid) : false;
     });
   }, [entries, internalProjectIds]);
 
@@ -83,7 +84,8 @@ function InternalWorkspace() {
 
   const openTasks = useMemo(() => {
     return tasks.filter((t) => {
-      const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
+      const pid = taskProjectId(t);
+      if (!pid) return false;
       const proj = projects.find((p) => p._id === pid);
       return (
         proj?.status === 'ACTIVE' &&
@@ -95,7 +97,8 @@ function InternalWorkspace() {
   const tasksByProject = useMemo(() => {
     const m = new Map<string, ProjectTask[]>();
     for (const t of tasks) {
-      const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
+      const pid = taskProjectId(t);
+      if (!pid) continue;
       if (!m.has(pid)) m.set(pid, []);
       m.get(pid)!.push(t);
     }

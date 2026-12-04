@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Briefcase } from 'lucide-react';
 import type { Project, ProjectTask } from '../../types';
+import { taskProjectId } from '../../utils/projectTasks';
 import { DashboardTaskList } from './DashboardTaskList';
 
 interface InternalWorkspaceTodoCardProps {
@@ -30,7 +31,8 @@ export function InternalWorkspaceTodoCard({
   const openCount = useMemo(
     () =>
       projectTasks.filter((t) => {
-        const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
+        const pid = taskProjectId(t);
+        if (!pid) return false;
         const proj = projects.find((p) => p._id === pid);
         return (
           proj?.status === 'ACTIVE' &&

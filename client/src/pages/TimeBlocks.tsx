@@ -21,6 +21,7 @@ import {
   TimeBlockEditorModal,
   type BlockEditorDraft,
 } from '../components/timeBlocks/TimeBlockEditorModal';
+import { taskProjectId } from '../utils/projectTasks';
 
 function emptyDraft(day: Date): BlockEditorDraft {
   const s = new Date(day);
@@ -338,10 +339,7 @@ export default function TimeBlocks({ memberMode = false }: TimeBlocksProps) {
 
   const tasksForProject = useMemo(() => {
     if (!draft.projectId) return [];
-    return projectTasks.filter((t) => {
-      const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
-      return pid === draft.projectId;
-    });
+    return projectTasks.filter((t) => taskProjectId(t) === draft.projectId);
   }, [projectTasks, draft.projectId]);
 
   const detailCanStart =

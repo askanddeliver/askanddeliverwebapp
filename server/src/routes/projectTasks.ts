@@ -105,7 +105,19 @@ router.get(
       .sort({ order: 1, createdAt: 1 })
       .lean();
 
-    res.json(tasks);
+    // Heal orphans left after a project was deleted without cascading tasks
+    // (populate returns null; typeof null === 'object' crashes naive clients).
+    const orphanIds = tasks
+      .filter((t) => t.projectId == null)
+      .map((t) => t._id);
+    if (orphanIds.length > 0) {
+      await ProjectTask.deleteMany({
+        userId: workspaceOwnerId,
+        _id: { $in: orphanIds },
+      });
+    }
+
+    res.json(tasks.filter((t) => t.projectId != null));
   })
 );
 

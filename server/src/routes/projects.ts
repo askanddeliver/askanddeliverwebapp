@@ -2,7 +2,19 @@ import { Router, Response } from 'express';
 import mongoose from 'mongoose';
 import { checkJwt, AuthRequest, extractUserId, getWorkspaceOwnerId, requireAdmin, loadUser } from '../middleware/auth';
 import { asyncHandler, createError } from '../middleware/errorHandler';
-import { Project, TimeEntry, TimeBlock, User, Client, ProjectDocument, ProjectFolderGrant } from '../models';
+import {
+  Project,
+  TimeEntry,
+  TimeBlock,
+  User,
+  Client,
+  ProjectDocument,
+  ProjectFolderGrant,
+  ProjectTask,
+  ProjectTaskSuggestion,
+  ProjectMessage,
+  ProjectAsset,
+} from '../models';
 import type { ITaskType } from '../models/TaskType';
 import type { ProjectBillingMode } from '../models';
 import { getEffectiveRate, parseDateStart, parseDateEnd } from '../utils/calculations';
@@ -667,6 +679,15 @@ router.delete(
         $set: { kind: 'PERSONAL' },
       }
     );
+
+    // Cascade workspace children so populate(null) orphans cannot crash the UI
+    await ProjectTask.deleteMany({ userId: project.userId, projectId: project._id });
+    await ProjectTaskSuggestion.deleteMany({
+      userId: project.userId,
+      projectId: project._id,
+    });
+    await ProjectMessage.deleteMany({ userId: project.userId, projectId: project._id });
+    await ProjectAsset.deleteMany({ userId: project.userId, projectId: project._id });
 
     if (project.googleFolderId) {
       await syncProjectFolderAccess({

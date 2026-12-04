@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import type { Project, TaskType, ProjectTask } from '../../types';
 import { projectClientId, uniqueClientsFromProjects } from '../../utils/projectClient';
 import { clientOptionLabel } from '../../utils/clientDisplay';
+import { taskProjectId } from '../../utils/projectTasks';
 
 interface QuickEntryProps {
   projects: Project[];
@@ -33,10 +34,9 @@ export function QuickEntry({ projects, taskTypes, projectTasks, showRate = true,
 
   // Filter project tasks by selected project
   const filteredTasks = projectId
-    ? projectTasks.filter((t) => {
-        const pid = typeof t.projectId === 'object' ? t.projectId._id : t.projectId;
-        return pid === projectId && t.status !== 'COMPLETED';
-      })
+    ? projectTasks.filter(
+        (t) => taskProjectId(t) === projectId && t.status !== 'COMPLETED'
+      )
     : [];
 
   // Reset project task when project changes
