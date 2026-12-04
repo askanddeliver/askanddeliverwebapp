@@ -36,7 +36,8 @@ function parseOptionalNumber(value: unknown): number | undefined {
 function assertProjectBillingValid(
   mode: ProjectBillingMode,
   agreedAmount: number | undefined,
-  retainerHoursTotal: number | undefined
+  retainerHoursTotal: number | undefined,
+  retainerMonthlyFee?: number | undefined
 ) {
   if (mode === 'FIXED_PRICE') {
     if (agreedAmount === undefined || agreedAmount < 0 || Number.isNaN(agreedAmount)) {
@@ -50,6 +51,12 @@ function assertProjectBillingValid(
       Number.isNaN(retainerHoursTotal)
     ) {
       throw createError('Hour retainer projects require retainer hours total greater than zero', 400);
+    }
+    if (
+      retainerMonthlyFee !== undefined &&
+      (retainerMonthlyFee < 0 || Number.isNaN(retainerMonthlyFee))
+    ) {
+      throw createError('Retainer monthly fee must be a non-negative number', 400);
     }
   }
 }
@@ -397,6 +404,8 @@ router.post(
       agreedAmount: rawAgreedAmount,
       retainerHoursTotal: rawRetainerHoursTotal,
       retainerHoursAdjustment: rawRetainerAdjustment,
+      retainerMonthlyFee: rawRetainerMonthlyFee,
+      retainerFeeInvoiceLabel,
       fixedPriceInvoiceLabel,
       assignedMemberIds: rawAssignedMemberIds,
     } = req.body;
@@ -415,8 +424,14 @@ router.post(
     const agreedAmount = parseOptionalNumber(rawAgreedAmount);
     const retainerHoursTotal = parseOptionalNumber(rawRetainerHoursTotal);
     const retainerHoursAdjustment = parseOptionalNumber(rawRetainerAdjustment);
+    const retainerMonthlyFee = parseOptionalNumber(rawRetainerMonthlyFee);
 
-    assertProjectBillingValid(billingMode, agreedAmount, retainerHoursTotal);
+    assertProjectBillingValid(
+      billingMode,
+      agreedAmount,
+      retainerHoursTotal,
+      retainerMonthlyFee
+    );
 
     const assignedMemberIds = await validateWorkspaceMemberAuth0Ids(
       userId,
@@ -442,6 +457,11 @@ router.post(
       agreedAmount,
       retainerHoursTotal,
       retainerHoursAdjustment,
+      retainerMonthlyFee,
+      retainerFeeInvoiceLabel:
+        typeof retainerFeeInvoiceLabel === 'string'
+          ? retainerFeeInvoiceLabel.trim() || undefined
+          : undefined,
       fixedPriceInvoiceLabel:
         typeof fixedPriceInvoiceLabel === 'string'
           ? fixedPriceInvoiceLabel.trim() || undefined
@@ -486,6 +506,8 @@ router.put(
       agreedAmount: rawAgreedAmount,
       retainerHoursTotal: rawRetainerHoursTotal,
       retainerHoursAdjustment: rawRetainerAdjustment,
+      retainerMonthlyFee: rawRetainerMonthlyFee,
+      retainerFeeInvoiceLabel,
       fixedPriceInvoiceLabel,
       assignedMemberIds: rawAssignedMemberIds,
     } = req.body;
@@ -528,6 +550,16 @@ router.put(
       const n = parseOptionalNumber(rawRetainerAdjustment);
       update.retainerHoursAdjustment = n;
     }
+    if (rawRetainerMonthlyFee !== undefined) {
+      const n = parseOptionalNumber(rawRetainerMonthlyFee);
+      update.retainerMonthlyFee = n;
+    }
+    if (retainerFeeInvoiceLabel !== undefined) {
+      update.retainerFeeInvoiceLabel =
+        typeof retainerFeeInvoiceLabel === 'string'
+          ? retainerFeeInvoiceLabel.trim() || undefined
+          : undefined;
+    }
     if (fixedPriceInvoiceLabel !== undefined) {
       update.fixedPriceInvoiceLabel =
         typeof fixedPriceInvoiceLabel === 'string'
@@ -557,14 +589,25 @@ router.put(
       rawRetainerHoursTotal !== undefined
         ? parseOptionalNumber(rawRetainerHoursTotal)
         : existing.retainerHoursTotal;
+    const mergedRetainerFee =
+      rawRetainerMonthlyFee !== undefined
+        ? parseOptionalNumber(rawRetainerMonthlyFee)
+        : existing.retainerMonthlyFee;
 
-    assertProjectBillingValid(mergedMode, mergedAgreed, mergedRetainer);
+    assertProjectBillingValid(
+      mergedMode,
+      mergedAgreed,
+      mergedRetainer,
+      mergedRetainerFee
+    );
 
     const billingTouched =
       rawBillingMode !== undefined ||
       rawAgreedAmount !== undefined ||
       rawRetainerHoursTotal !== undefined ||
       rawRetainerAdjustment !== undefined ||
+      rawRetainerMonthlyFee !== undefined ||
+      retainerFeeInvoiceLabel !== undefined ||
       fixedPriceInvoiceLabel !== undefined;
 
     const unsetPayload: Record<string, 1> = {};
@@ -573,10 +616,14 @@ router.put(
         unsetPayload.agreedAmount = 1;
         unsetPayload.retainerHoursTotal = 1;
         unsetPayload.retainerHoursAdjustment = 1;
+        unsetPayload.retainerMonthlyFee = 1;
+        unsetPayload.retainerFeeInvoiceLabel = 1;
         unsetPayload.fixedPriceInvoiceLabel = 1;
       } else if (mergedMode === 'FIXED_PRICE') {
         unsetPayload.retainerHoursTotal = 1;
         unsetPayload.retainerHoursAdjustment = 1;
+        unsetPayload.retainerMonthlyFee = 1;
+        unsetPayload.retainerFeeInvoiceLabel = 1;
       } else if (mergedMode === 'HOUR_RETAINER') {
         unsetPayload.agreedAmount = 1;
         unsetPayload.fixedPriceInvoiceLabel = 1;

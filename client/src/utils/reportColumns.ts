@@ -113,13 +113,19 @@ export function sanitizeReportColumnIds(ids: string[]): ReportColumnId[] {
 
 export function visibleReportColumns(
   selectedIds: ReportColumnId[],
-  opts: { includeDescriptions: boolean; forClientPdf?: boolean }
+  opts: {
+    includeDescriptions: boolean;
+    forClientPdf?: boolean;
+    /** Hour retainer utilization PDFs: hide client $ columns (rates / billed) */
+    stripClientMoney?: boolean;
+  }
 ): ReportColumnDef[] {
   const selected = new Set(sanitizeReportColumnIds(selectedIds));
   return REPORT_COLUMNS.filter((col) => {
     if (!selected.has(col.id)) return false;
     if (col.requiresDescriptions && !opts.includeDescriptions) return false;
     if (opts.forClientPdf && col.internalOnly) return false;
+    if (opts.stripClientMoney && col.group === 'clientMoney') return false;
     return true;
   });
 }

@@ -152,20 +152,28 @@ export function CreateInvoiceModal({
     }
   };
 
+  const isRetainerFeeInvoice =
+    saveKind === 'INVOICE' &&
+    (invoice.items || []).some((item) => item.isRetainerMonthlyFee);
+
   const title = isRetainer
-    ? 'Save retainer report'
+    ? 'Save utilization report'
     : isDataReport
       ? 'Save data report'
       : isPayStub
         ? 'Save pay stub'
-        : 'Create Invoice';
+        : isRetainerFeeInvoice
+          ? 'Create retainer invoice'
+          : 'Create Invoice';
   const subtitle = isRetainer
     ? 'Files in the Reports library (no payment link)'
     : isDataReport
       ? 'Snapshot of this slice in the Reports library'
       : isPayStub
         ? 'Earned rates × hours for one member. Files in Payroll.'
-        : 'Save as a draft invoice record';
+        : isRetainerFeeInvoice
+          ? 'Prepaid monthly fee — files under Invoices (payment link available)'
+          : 'Save as a draft invoice record';
   const submitLabel = saving
     ? 'Saving...'
     : isRetainer

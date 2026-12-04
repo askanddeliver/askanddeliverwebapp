@@ -79,9 +79,12 @@ This document describes expanding **Ask And Deliver** so projects can be tracked
 
 ### Mode D — `HOUR_RETAINER`
 
-- **Project fields:** **Hours in current block** (e.g. 40), optional **reload** history or a simple **adjustment** field for manual top-ups.
-- **Tracking:** Sum **hours** from time entries against the block. **Dollar rates on invoice are not the client-facing story** for the “invoice”; optionally hide or de-emphasize $ for this project in Reports when generating the client document.
-- **Client document:** Primary output is a **Retainer utilization report**: remaining hours, hours used in period, breakdown by **task type** (maps to your “disciplines” / service lines). Not a tax invoice for extra labor unless you add a separate T&M line item manually via `LineItem`.
+- **Project fields:** **Hours in current block** (e.g. 40), optional **reload** history or a simple **adjustment** field for manual top-ups, optional **`retainerMonthlyFee`** (prepaid monthly fee) + **`retainerFeeInvoiceLabel`**.
+- **Tracking:** Sum **hours** from time entries against the block. Utilization reports do **not** roll up hours × rates as the client total.
+- **Client documents (pair):**
+  1. **Payable invoice** (when `retainerMonthlyFee` is set): single fee line snapshot → `documentKind: INVOICE` (Stripe-eligible). Advance billing for the month.
+  2. **Retainer utilization report**: remaining hours, hours used in period, breakdown by **task type** → `documentKind: RETAINER_REPORT`. No fee math; client PDF strips entry $.
+- Pass-through `LineItem`s may still appear on the utilization report only.
 
 ---
 
@@ -95,7 +98,9 @@ Project.billingMode:
 
 Project.budget          // optional: meaning depends on mode (see below)
 Project.agreedAmount?   // FIXED_PRICE: client-facing contract total
-Project.retainerHours?  // HOUR_RETAINER: size of current hour block
+Project.retainerHoursTotal?  // HOUR_RETAINER: size of current hour block
+Project.retainerMonthlyFee?  // HOUR_RETAINER: optional prepaid monthly fee (payable invoice)
+Project.retainerFeeInvoiceLabel? // optional fee line label
 Project.retainerHoursConsumed? // denormalized cache optional for perf, or compute from entries
 ```
 
@@ -105,7 +110,7 @@ Project.retainerHoursConsumed? // denormalized cache optional for perf, or compu
 |------|----------------|
 | `HOURLY` | Optional **standing dollar budget** for burn charts / warnings. |
 | `FIXED_PRICE` | Either **same as agreedAmount** (simple) or **internal cost target** — pick one convention and document it. |
-| `HOUR_RETAINER` | **Ignore for client-facing $**; may store legacy $ for migration display only, or clear on migration. |
+| `HOUR_RETAINER` | **Ignore for client-facing $**; prepaid fee lives on `retainerMonthlyFee`, not `budget`. |
 
 ---
 
@@ -119,6 +124,8 @@ Add (names indicative — align with existing naming during implementation):
 - `agreedAmount?: number` — required when `billingMode === 'FIXED_PRICE'` (Mongoose `required` function or validate in route).
 - `retainerHoursTotal?: number` — for `HOUR_RETAINER` (e.g. 40).
 - Optional: `retainerHoursAdjustment?: number` — manual delta (+/-) when client buys another block without duplicating the project.
+- Optional: `retainerMonthlyFee?: number` — prepaid monthly fee for payable retainer invoices (≥ 0 when set).
+- Optional: `retainerFeeInvoiceLabel?: string` — line description on retainer fee invoices.
 - Optional: `fixedPriceInvoiceLabel?: string` — line description override on invoice (“Website redesign — Phase 1”).
 
 **Migration:** Existing projects → `billingMode: 'HOURLY'`, all other fields absent.
@@ -155,12 +162,13 @@ Prefer **minimal change:** store retainer reports as **invoices with a flag** so
 
 ### Hour retainer (`HOUR_RETAINER`)
 
-1. **Do not** use ∑(hours × rate) as the client total unless you explicitly add extra T&M line items.
-2. **Generate “Retainer period report”:**
+1. **Do not** use ∑(hours × rate) as the utilization total unless you explicitly add pass-through `LineItem`s.
+2. **Generate “Retainer period report”** (always for pure HOUR_RETAINER selection):
    - **Date range** = the reporting period (e.g. this month): filter time entries to show **hours in period** by task type (discipline).
    - **Standing balance** = **not** reset each month. **Hours remaining on a generated or saved report** = `retainerHoursTotal + adjustments − hours logged on this project with start ≤ period end` (cumulative through the report’s end date — not “all time as of generation”). The Reports workbench may also show **live remaining** (no date cap) as a separate, labeled figure. See [Known issue — remaining hours](#known-issue--remaining-hours-as-of-generation) and [docs/REPORTS_WORKBENCH_BUILD_PLAN.md](./REPORTS_WORKBENCH_BUILD_PLAN.md).
    - When the client buys another block, record via **adjustment** or a `reloads[]` entry (see [Open Decisions](#open-decisions)) — out of band (discussion), not automated billing in v1.
-3. **Persist** as invoice-like record with `documentKind: RETAINER_REPORT` or equivalent; **total** may be **0** or hidden for PDF; payment link **disabled** for this kind unless you add a separate fee line.
+3. **Persist utilization** as `documentKind: RETAINER_REPORT`; **total** may be **0** or pass-through only; payment link **disabled**.
+4. **Optional prepaid fee invoice:** when `retainerMonthlyFee` is positive, `generate-invoice` also returns **`retainerFeeInvoice`** (synthetic fee line(s), `isRetainerMonthlyFee`). Save as **`documentKind: INVOICE`** separately — Stripe Payment Links allowed. Fee and utilization stay two documents (invoice in advance, report at month end). Client PDF for utilization strips client-$ entry columns.
 
 ### HOURLY (unchanged)
 
@@ -219,7 +227,8 @@ When implementing, update these in lockstep:
 
 - [ ] Default **HOURLY** projects behave exactly as before (invoice totals unchanged).
 - [ ] **FIXED_PRICE:** Preview and saved invoice total = `agreedAmount`; Stripe link uses same amount; internal margin still visible to admin.
-- [ ] **HOUR_RETAINER:** Hours decrement correctly; report shows disciplines/task types; no erroneous dollar total.
+- [ ] **HOUR_RETAINER:** Hours decrement correctly; report shows disciplines/task types; no erroneous dollar total on utilization.
+- [ ] **HOUR_RETAINER + monthly fee:** With `retainerMonthlyFee` set, Reports offers Create retainer invoice (payable INVOICE) and Save utilization report; fee total matches fee; utilization PDF has no entry $.
 - [x] **HOUR_RETAINER remaining as-of-end:** Generating a prior-month utilization report *after* later-month hours exist does **not** pull those later hours into that month’s remaining (Battle Sports July vs August fixture in the workbench plan). **Shipped** (workbench Phase 0).
 - [ ] **Migration:** Existing projects load; no undefined `billingMode` errors.
 - [x] **Mixed mode:** Workbench gates incompatible outputs and offers Split; generate returns 200 (not a blocking 400). **Shipped** (workbench Phase 1).

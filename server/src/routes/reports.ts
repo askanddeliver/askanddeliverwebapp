@@ -82,6 +82,8 @@ router.post(
       fixedPriceInvoiceLabel?: string;
       retainerHoursTotal?: number;
       retainerHoursAdjustment?: number;
+      retainerMonthlyFee?: number;
+      retainerFeeInvoiceLabel?: string;
     };
 
     let selectedProjectDocs: SelectedProjectDoc[] = await Project.find({
@@ -588,10 +590,75 @@ router.post(
       totalMargin = Math.round((total - totalEarned) * 100) / 100;
     }
 
+    let retainerFeeInvoice:
+      | {
+          items: Array<{
+            taskTypeName: string;
+            taskTypeColor: string;
+            baseRate: number;
+            discount: number;
+            effectiveRate: number;
+            hours: number;
+            amount: number;
+            earnedAmount: number;
+            descriptions: string[];
+            isFixedCost: boolean;
+            isAgreedProjectFee?: boolean;
+            isRetainerMonthlyFee?: boolean;
+          }>;
+          total: number;
+          totalHours: number;
+          totalEarned: number;
+          totalMargin: number;
+        }
+      | undefined;
+
+    if (isRetainerReport && selectedProjectDocs.length > 0 && !mixedBillingModes) {
+      const feeProjects = selectedProjectDocs.filter(
+        (p) =>
+          p.retainerMonthlyFee !== undefined &&
+          p.retainerMonthlyFee !== null &&
+          !Number.isNaN(Number(p.retainerMonthlyFee)) &&
+          Number(p.retainerMonthlyFee) > 0
+      );
+      if (feeProjects.length > 0) {
+        const feeLines = feeProjects.map((p) => {
+          const amt = Math.round(Number(p.retainerMonthlyFee) * 100) / 100;
+          const label = (p.retainerFeeInvoiceLabel?.trim() || p.title) as string;
+          const rangeLabel = unboundedDates
+            ? 'Monthly retainer fee'
+            : `Monthly retainer fee (${String(startDate).slice(0, 10)} – ${String(endDate).slice(0, 10)})`;
+          return {
+            taskTypeName: label,
+            taskTypeColor: '#7c3aed',
+            baseRate: 0,
+            discount: 0,
+            effectiveRate: 0,
+            hours: 0,
+            amount: amt,
+            earnedAmount: 0,
+            descriptions: [rangeLabel],
+            isFixedCost: false,
+            isAgreedProjectFee: true,
+            isRetainerMonthlyFee: true,
+          };
+        });
+        const feesTotal = feeLines.reduce((s, x) => s + x.amount, 0);
+        retainerFeeInvoice = {
+          items: feeLines,
+          total: Math.round(feesTotal * 100) / 100,
+          totalHours: 0,
+          totalEarned: 0,
+          totalMargin: Math.round(feesTotal * 100) / 100,
+        };
+      }
+    }
+
     if (mixedBillingModes) {
       invoiceKind = 'MIXED';
       allItems = [];
       retainerSummary = undefined;
+      retainerFeeInvoice = undefined;
     }
 
     const projectsByMode = {
@@ -618,7 +685,9 @@ router.post(
     const compatibleOutputs = mixedBillingModes
       ? (['csv', 'data_report'] as string[])
       : invoiceKind === 'RETAINER_REPORT'
-        ? ['csv', 'print', 'retainer_report', 'data_report']
+        ? retainerFeeInvoice
+          ? ['csv', 'print', 'retainer_report', 'invoice', 'data_report']
+          : ['csv', 'print', 'retainer_report', 'data_report']
         : ['csv', 'print', 'invoice', 'data_report'];
     if (requestedMemberIds.length === 1 && !unboundedDates) {
       compatibleOutputs.push('pay_stub');
@@ -675,6 +744,7 @@ router.post(
       },
       invoiceKind,
       retainerSummary,
+      retainerFeeInvoice,
       mixedBillingModes,
       projectsByMode,
       compatibleOutputs,

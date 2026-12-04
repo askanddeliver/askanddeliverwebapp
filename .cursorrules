@@ -101,9 +101,9 @@ Users (team members) can have `earnedRates`: `Record<taskTypeId, earnedHourlyRat
 This enables tracking what you charge clients vs. what you pay team members per task type.
 
 ### Project billing modes
-Each `Project` has `billingMode`: **HOURLY** (default), **FIXED_PRICE**, or **HOUR_RETAINER** — plus fields `agreedAmount` (fixed price), `retainerHoursTotal` / `retainerAdjustmentHours` (retainer pool), optional `fixedPriceInvoiceLabel`. Validation lives in `routes/projects.ts` (`assertProjectBillingValid`).
+Each `Project` has `billingMode`: **HOURLY** (default), **FIXED_PRICE**, or **HOUR_RETAINER** — plus fields `agreedAmount` (fixed price), `retainerHoursTotal` / `retainerHoursAdjustment` (retainer pool), optional `retainerMonthlyFee` / `retainerFeeInvoiceLabel` (prepaid retainer fee), optional `fixedPriceInvoiceLabel`. Validation lives in `routes/projects.ts` (`assertProjectBillingValid`).
 
-- **Reports / `POST /api/reports/generate-invoice`** branches on selected projects’ modes (see `reports.ts`). HOURLY = existing T&M rollups. FIXED_PRICE = agreed-fee line (`isAgreedProjectFee`). HOUR_RETAINER = utilization-only rows (`isRetainerUtilizationRow`), `invoiceKind` / persisted **`documentKind`: `RETAINER_REPORT`**, `retainerSummary` in the JSON response for UI — no dollar billing lines for the client.
+- **Reports / `POST /api/reports/generate-invoice`** branches on selected projects’ modes (see `reports.ts`). HOURLY = existing T&M rollups. FIXED_PRICE = agreed-fee line (`isAgreedProjectFee`). HOUR_RETAINER = utilization-only rows (`isRetainerUtilizationRow`), `invoiceKind` / persisted **`documentKind`: `RETAINER_REPORT`**, `retainerSummary` in the JSON response for UI — utilization has no fee math. When `retainerMonthlyFee` is set, the same generate response also includes **`retainerFeeInvoice`** (payable fee lines); save that as **`documentKind: INVOICE`** (Stripe-eligible) separately from the utilization report.
 - **`Invoice.documentKind`**: `INVOICE` | `RETAINER_REPORT` | `DATA_REPORT` | `BUDGET_REPORT` | `PAY_STUB`. `/invoices` lists payable `INVOICE` only (legacy rows with missing kind count as invoices). Utilization, data, and budget snapshots file in `/reports/saved`. Pay stubs file in `/payroll`. Stripe Payment Links must refuse any non-`INVOICE` kind.
 - **HOURLY budget burn**: `GET /api/projects/budget-burn` — eligible only for HOURLY projects with a positive `budget`; sums effective-rate billed amounts from time entries (optional date range).
 - **Retainer remaining:** remaining on a utilization **document** is **as of the report end date** (`pool + adjustment − consumed through endDate`). Live remaining (`remainingHoursLive`) may appear on the Reports workbench only, separately labeled. Do not use `Math.min` across projects for a remaining summary. Existing saved reports keep their original snapshot until regenerated.
@@ -312,7 +312,7 @@ export const NewModel = mongoose.model<INewModel>('NewModel', NewModelSchema);
 |-------|-----------|---------|
 | User | auth0Id, email, name, role, workspaceOwnerId, clientId, disciplines, availability, earnedRates, payoutPreference, notificationPreferences, projectMessageReads, status | By auth0Id |
 | Client | name, company, email, isInternal, pinned, businessEntity, address, paymentPreference, taskDiscounts, googleFolderId | userId (Pattern A) |
-| Project | clientId, title, status, budget, billingMode, assignedMemberIds, googleFolderId | userId (Pattern B) |
+| Project | clientId, title, status, budget, billingMode, agreedAmount, retainerHoursTotal, retainerMonthlyFee, assignedMemberIds, googleFolderId | userId (Pattern B) |
 | TaskType | name, rate, color | userId (Pattern B) |
 | TimeEntry | userId (who owns the hours; admin-assignable), projectId, taskTypeId, projectTaskId, startTime, endTime, duration, isRunning, invoiceId | userId (Pattern B, dual) |
 | ProjectTask | projectId, title, status, order, estimatedHours, clientVisible, assigneeAuth0Id | userId (Pattern B) |

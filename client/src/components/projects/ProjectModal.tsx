@@ -32,6 +32,8 @@ export interface ProjectModalSaveData {
   agreedAmount?: number;
   retainerHoursTotal?: number;
   retainerHoursAdjustment?: number;
+  retainerMonthlyFee?: number;
+  retainerFeeInvoiceLabel?: string;
   fixedPriceInvoiceLabel?: string;
   assignedMemberIds?: string[];
 }
@@ -71,6 +73,8 @@ export function ProjectModal({
   const [agreedAmount, setAgreedAmount] = useState('');
   const [retainerHoursTotal, setRetainerHoursTotal] = useState('');
   const [retainerHoursAdjustment, setRetainerHoursAdjustment] = useState('');
+  const [retainerMonthlyFee, setRetainerMonthlyFee] = useState('');
+  const [retainerFeeInvoiceLabel, setRetainerFeeInvoiceLabel] = useState('');
   const [fixedPriceInvoiceLabel, setFixedPriceInvoiceLabel] = useState('');
   const [assignedMemberIds, setAssignedMemberIds] = useState<string[]>([]);
   const [teamMembers, setTeamMembers] = useState<User[]>([]);
@@ -123,6 +127,12 @@ export function ProjectModal({
           ? String(project.retainerHoursAdjustment)
           : ''
       );
+      setRetainerMonthlyFee(
+        project.retainerMonthlyFee !== undefined && project.retainerMonthlyFee !== null
+          ? String(project.retainerMonthlyFee)
+          : ''
+      );
+      setRetainerFeeInvoiceLabel(project.retainerFeeInvoiceLabel || '');
       setFixedPriceInvoiceLabel(project.fixedPriceInvoiceLabel || '');
       setAssignedMemberIds(project.assignedMemberIds || []);
     } else {
@@ -143,6 +153,8 @@ export function ProjectModal({
       setAgreedAmount('');
       setRetainerHoursTotal('');
       setRetainerHoursAdjustment('');
+      setRetainerMonthlyFee('');
+      setRetainerFeeInvoiceLabel('');
       setFixedPriceInvoiceLabel('');
       setAssignedMemberIds([]);
     }
@@ -202,6 +214,9 @@ export function ProjectModal({
     const retainerAdj = retainerHoursAdjustment.trim()
       ? parseFloat(retainerHoursAdjustment)
       : undefined;
+    const retainerFee = retainerMonthlyFee.trim()
+      ? parseFloat(retainerMonthlyFee)
+      : undefined;
 
     if (billingMode === 'FIXED_PRICE') {
       if (agreed === undefined || Number.isNaN(agreed) || agreed < 0) {
@@ -216,6 +231,10 @@ export function ProjectModal({
         retainerTotal <= 0
       ) {
         setBillingError('Hour retainer projects need retainer hours greater than zero.');
+        return;
+      }
+      if (retainerFee !== undefined && (Number.isNaN(retainerFee) || retainerFee < 0)) {
+        setBillingError('Retainer monthly fee must be a non-negative number.');
         return;
       }
     }
@@ -241,6 +260,14 @@ export function ProjectModal({
       retainerHoursAdjustment:
         billingMode === 'HOUR_RETAINER' && retainerAdj !== undefined && !Number.isNaN(retainerAdj)
           ? retainerAdj
+          : undefined,
+      retainerMonthlyFee:
+        billingMode === 'HOUR_RETAINER' && retainerFee !== undefined && !Number.isNaN(retainerFee)
+          ? retainerFee
+          : undefined,
+      retainerFeeInvoiceLabel:
+        billingMode === 'HOUR_RETAINER' && retainerFeeInvoiceLabel.trim()
+          ? retainerFeeInvoiceLabel.trim()
           : undefined,
       fixedPriceInvoiceLabel:
         billingMode === 'FIXED_PRICE' && fixedPriceInvoiceLabel.trim()
@@ -426,7 +453,8 @@ export function ProjectModal({
                     <option value="HOUR_RETAINER">Hour retainer</option>
                   </select>
                   <p className="text-xs text-gray-500 mt-1">
-                    Hourly uses task rates and optional budget. Fixed price and retainers are for tracking; invoicing rules come in a later step.
+                    Hourly bills task rates. Fixed price invoices the agreed fee. Hour retainer tracks a
+                    hours pool; set a monthly fee to also create a payable retainer invoice.
                   </p>
                 </div>
 
@@ -488,6 +516,36 @@ export function ProjectModal({
                         className="input"
                         step="0.01"
                         placeholder="Optional (+/− hours)"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Monthly retainer fee ($)
+                      </label>
+                      <input
+                        type="number"
+                        value={retainerMonthlyFee}
+                        onChange={(e) => setRetainerMonthlyFee(e.target.value)}
+                        className="input"
+                        min="0"
+                        step="0.01"
+                        placeholder="Optional prepaid fee (e.g. 2475)"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        When set, Reports can save a payable fee invoice separately from the hours
+                        utilization report.
+                      </p>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Fee invoice line label
+                      </label>
+                      <input
+                        type="text"
+                        value={retainerFeeInvoiceLabel}
+                        onChange={(e) => setRetainerFeeInvoiceLabel(e.target.value)}
+                        className="input"
+                        placeholder="Optional description on retainer fee invoices"
                       />
                     </div>
                   </div>

@@ -68,6 +68,14 @@ export function ProjectBudgetPanel({
           {' · '}
           {remaining.toFixed(1)}h remaining
         </p>
+        {project.retainerMonthlyFee != null && (
+          <p className="mt-1 text-xs text-[var(--admin-text-3)]">
+            Monthly fee {formatCurrency(project.retainerMonthlyFee)}
+            {project.retainerFeeInvoiceLabel
+              ? ` · ${project.retainerFeeInvoiceLabel}`
+              : ''}
+          </p>
+        )}
       </div>
     );
   }

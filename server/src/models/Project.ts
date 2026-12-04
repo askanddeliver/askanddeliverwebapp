@@ -27,6 +27,10 @@ export interface IProject extends Document {
   retainerHoursTotal?: number;
   /** Manual adjustment to retainer pool (hours) */
   retainerHoursAdjustment?: number;
+  /** Optional prepaid monthly fee for HOUR_RETAINER (payable invoice separate from utilization) */
+  retainerMonthlyFee?: number;
+  /** Optional line label on retainer fee invoices */
+  retainerFeeInvoiceLabel?: string;
   /** Optional line label on fixed-price invoices */
   fixedPriceInvoiceLabel?: string;
   /** Assigned creative team members (Auth0 subs) */
@@ -115,6 +119,14 @@ const ProjectSchema = new Schema<IProject>(
     },
     retainerHoursAdjustment: {
       type: Number,
+    },
+    retainerMonthlyFee: {
+      type: Number,
+      min: 0,
+    },
+    retainerFeeInvoiceLabel: {
+      type: String,
+      trim: true,
     },
     fixedPriceInvoiceLabel: {
       type: String,

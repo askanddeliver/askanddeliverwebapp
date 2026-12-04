@@ -131,6 +131,10 @@ export interface Project {
   agreedAmount?: number;
   retainerHoursTotal?: number;
   retainerHoursAdjustment?: number;
+  /** Prepaid monthly fee for hour retainer (payable invoice separate from utilization) */
+  retainerMonthlyFee?: number;
+  /** Line label on retainer fee invoices */
+  retainerFeeInvoiceLabel?: string;
   fixedPriceInvoiceLabel?: string;
   assignedMemberIds?: string[];
   /** Shared Drive folder id once a Google Doc has been created. */
@@ -517,6 +521,8 @@ export interface InvoiceLineItem {
   isFixedCost: boolean;
   /** Agreed project fee (FIXED_PRICE) — client line, not hours×rate */
   isAgreedProjectFee?: boolean;
+  /** Prepaid monthly retainer fee line (HOUR_RETAINER payable invoice) */
+  isRetainerMonthlyFee?: boolean;
   /** Period hours by task type on HOUR_RETAINER reports — no client $ */
   isRetainerUtilizationRow?: boolean;
 }
@@ -583,6 +589,17 @@ export interface Invoice {
   /** Hour retainer: pool vs consumption (remainingHours = as of period end) */
   retainerSummary?: {
     projects: RetainerProjectSummary[];
+  };
+  /**
+   * When HOUR_RETAINER projects have retainerMonthlyFee set: payable fee invoice
+   * preview (save as documentKind INVOICE). Utilization stays on the parent preview.
+   */
+  retainerFeeInvoice?: {
+    items: InvoiceLineItem[];
+    total: number;
+    totalHours: number;
+    totalEarned: number;
+    totalMargin: number;
   };
 }
 

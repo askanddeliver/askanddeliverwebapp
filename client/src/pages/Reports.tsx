@@ -549,15 +549,34 @@ function Reports() {
   const isMixedPreview =
     invoice?.mixedBillingModes === true || invoice?.invoiceKind === 'MIXED';
   const hasInvoiceDocument = Boolean(invoice && invoice.items.length > 0 && !isMixedPreview);
+  const hasRetainerFeeInvoice = Boolean(
+    invoice?.invoiceKind === 'RETAINER_REPORT' &&
+      invoice.retainerFeeInvoice &&
+      invoice.retainerFeeInvoice.items.length > 0
+  );
+  const clientOkForSave = clientIds.length === 1 || Boolean(invoice?.client?._id);
   const canSavePayableInvoice =
-    hasInvoiceDocument &&
-    invoice?.invoiceKind !== 'RETAINER_REPORT' &&
-    (clientIds.length === 1 || Boolean(invoice?.client?._id));
+    clientOkForSave &&
+    ((hasInvoiceDocument && invoice?.invoiceKind !== 'RETAINER_REPORT') || hasRetainerFeeInvoice);
   const canSaveRetainerReport =
     hasInvoiceDocument &&
     invoice?.invoiceKind === 'RETAINER_REPORT' &&
-    (clientIds.length === 1 || Boolean(invoice?.client?._id));
+    clientOkForSave;
   const canSaveDataReport = Boolean(invoice);
+  const invoiceForSaveModal: Invoice | null = !invoice
+    ? null
+    : saveKind === 'INVOICE' && invoice.retainerFeeInvoice
+      ? {
+          ...invoice,
+          items: invoice.retainerFeeInvoice.items,
+          total: invoice.retainerFeeInvoice.total,
+          totalHours: invoice.retainerFeeInvoice.totalHours,
+          totalEarned: invoice.retainerFeeInvoice.totalEarned,
+          totalMargin: invoice.retainerFeeInvoice.totalMargin,
+          invoiceKind: 'FIXED_PRICE',
+          retainerSummary: undefined,
+        }
+      : invoice;
   const payStubItems = useMemo(
     () => payStubItemsFromCostBreakdown(invoice?.costBreakdown),
     [invoice?.costBreakdown]
@@ -611,8 +630,9 @@ function Reports() {
       visibleReportColumns(columnIds, {
         includeDescriptions: includeEntryDescriptions,
         forClientPdf: true,
+        stripClientMoney: invoice?.invoiceKind === 'RETAINER_REPORT',
       }),
-    [columnIds, includeEntryDescriptions]
+    [columnIds, includeEntryDescriptions, invoice?.invoiceKind]
   );
 
   const splitModes = useMemo(() => {
@@ -770,6 +790,9 @@ function Reports() {
             <p className="mt-1 text-violet-900/90">
               Utilization report: hours in this period by task type, remaining hours as of the period end,
               and optional pass-through line items only.
+              {hasRetainerFeeInvoice
+                ? ' A monthly retainer fee is set — save a payable invoice separately from this utilization report.'
+                : ''}
             </p>
           </div>
         )}
@@ -966,22 +989,57 @@ function Reports() {
       {activeTab === 'invoice' && hasInvoiceDocument && invoice && (
         <div className="mb-6 print:hidden">
           {(canSavePayableInvoice || canSaveRetainerReport) && (
-            <div className="flex justify-end mb-3">
-              <button
-                onClick={() =>
-                  openSaveModal(canSaveRetainerReport ? 'RETAINER_REPORT' : 'INVOICE')
-                }
-                className="btn-primary flex items-center gap-2"
-              >
-                <Plus className="w-4 h-4" />
-                {canSaveRetainerReport ? 'Save retainer report' : 'Create Invoice'}
-              </button>
+            <div className="flex flex-wrap justify-end gap-2 mb-3">
+              {canSavePayableInvoice && (
+                <button
+                  type="button"
+                  onClick={() => openSaveModal('INVOICE')}
+                  className="btn-primary flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  {hasRetainerFeeInvoice ? 'Create retainer invoice' : 'Create Invoice'}
+                </button>
+              )}
+              {canSaveRetainerReport && (
+                <button
+                  type="button"
+                  onClick={() => openSaveModal('RETAINER_REPORT')}
+                  className={
+                    canSavePayableInvoice
+                      ? 'btn-secondary flex items-center gap-2'
+                      : 'btn-primary flex items-center gap-2'
+                  }
+                >
+                  <Plus className="w-4 h-4" />
+                  Save utilization report
+                </button>
+              )}
             </div>
           )}
           {clientIds.length > 1 && !canSavePayableInvoice && !canSaveRetainerReport && (
             <p className="text-sm text-gray-500 mb-3">
               Previewing multiple clients. Select a single client to create an invoice, or save a data report of this slice.
             </p>
+          )}
+          {hasRetainerFeeInvoice && invoice.retainerFeeInvoice && (
+            <div className="mb-6">
+              <h3 className="text-sm font-semibold text-gray-700 mb-2">
+                Payable retainer fee (save as invoice)
+              </h3>
+              <InvoicePreview
+                invoice={{
+                  ...invoice,
+                  items: invoice.retainerFeeInvoice.items,
+                  total: invoice.retainerFeeInvoice.total,
+                  totalHours: invoice.retainerFeeInvoice.totalHours,
+                  totalEarned: invoice.retainerFeeInvoice.totalEarned,
+                  totalMargin: invoice.retainerFeeInvoice.totalMargin,
+                  invoiceKind: 'FIXED_PRICE',
+                  retainerSummary: undefined,
+                  entryCount: 0,
+                }}
+              />
+            </div>
           )}
           <InvoicePreview invoice={invoice} />
         </div>
@@ -1149,13 +1207,23 @@ function Reports() {
       )}
 
       {/* Create Invoice Modal */}
-      {invoice && (
+      {invoiceForSaveModal && (
         <CreateInvoiceModal
           isOpen={createModalOpen}
-          invoice={invoice}
-          filteredEntries={filteredEntries}
-          lineItems={lineItems}
-          reportProjectIds={projectIds}
+          invoice={invoiceForSaveModal}
+          filteredEntries={
+            saveKind === 'INVOICE' && hasRetainerFeeInvoice ? [] : filteredEntries
+          }
+          lineItems={
+            saveKind === 'INVOICE' && hasRetainerFeeInvoice ? [] : lineItems
+          }
+          reportProjectIds={
+            projectIds.length > 0
+              ? projectIds
+              : saveKind === 'INVOICE' && hasRetainerFeeInvoice
+                ? (invoice?.projectsByMode?.HOUR_RETAINER || []).map((p) => p.projectId)
+                : projectIds
+          }
           saveKind={saveKind}
           payeeName={payStubMember?.name}
           payeeEmail={payStubMember?.email}

@@ -56,8 +56,8 @@ Product goals for the rebuild:
 |------|----------|
 | **Workbench** | `/reports` — left filter rail (Client, Project, Billing type, Date including All Time, People, columns, presets, entry options). |
 | **Generate** | `POST /api/reports/generate-invoice` returns HTTP 200 for mixed modes (`invoiceKind: MIXED`, empty `items`, `compatibleOutputs`). Failed generate clears the stale preview. |
-| **Outputs** | CSV, Print (single billing type), Create Invoice, Save retainer report, Save data report, Save pay stub. Backup is on `/backups` only. |
-| **Libraries** | `/invoices` payable `INVOICE` only. `/reports/saved` utilization / data / budget. `/payroll` pay stubs. Stripe refused for non-`INVOICE`. |
+| **Outputs** | CSV, Print (single billing type), Create Invoice, Save utilization report, Save data report, Save pay stub. When HOUR_RETAINER projects have `retainerMonthlyFee`, generate also returns `retainerFeeInvoice` so both a payable fee invoice and a utilization report can be saved. Backup is on `/backups` only. |
+| **Libraries** | `/invoices` payable `INVOICE` only (including prepaid retainer fees). `/reports/saved` utilization / data / budget. `/payroll` pay stubs. Stripe refused for non-`INVOICE`. |
 | **Remaining hours** | Document remaining = pool + adjustment − stopped entries with `startTime` ≤ period end. Live remaining is workbench-only. |
 | **Nav** | Time Tracking: Reports, Saved reports, Invoices, Payroll, Backups. |
 

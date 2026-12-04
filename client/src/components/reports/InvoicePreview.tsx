@@ -176,7 +176,9 @@ export function InvoicePreview({ invoice }: InvoicePreviewProps) {
               <thead>
                 <tr className="border-b-2 border-gray-200">
                   <th className="text-left py-2 font-bold text-gray-600">
-                    Fixed project fee
+                    {projectFeeItems.some((i) => i.isRetainerMonthlyFee)
+                      ? 'Monthly retainer fee'
+                      : 'Fixed project fee'}
                   </th>
                   <th className="text-right py-2 font-bold text-gray-600">Amount</th>
                 </tr>

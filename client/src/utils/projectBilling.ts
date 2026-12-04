@@ -18,7 +18,11 @@ export function projectBillingSummary(project: Project, showAmounts: boolean): s
       project.retainerHoursAdjustment != null && project.retainerHoursAdjustment !== 0
         ? ` · ${project.retainerHoursAdjustment > 0 ? '+' : ''}${project.retainerHoursAdjustment}h adj`
         : '';
-    return `Retainer · ${project.retainerHoursTotal} hrs${adj}`;
+    const fee =
+      project.retainerMonthlyFee != null
+        ? ` · $${project.retainerMonthlyFee.toLocaleString()}/mo`
+        : '';
+    return `Retainer · ${project.retainerHoursTotal} hrs${adj}${fee}`;
   }
   if (mode === 'HOURLY' && project.budget) {
     return `Hourly · Budget $${project.budget.toLocaleString()}`;
