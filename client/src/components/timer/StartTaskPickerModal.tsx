@@ -5,6 +5,7 @@ import type { Project, ProjectTask, TaskType } from '../../types';
 import { projectClientId, uniqueClientsFromProjects } from '../../utils/projectClient';
 import { clientOptionLabel } from '../../utils/clientDisplay';
 import { sortProjectTasksByOrder, taskProjectId } from '../../utils/projectTasks';
+import { formatTaskTypeOptionLabel } from '../../utils/calculations';
 
 const STORAGE_KEY_PREFIX = 'aad_last_task_type_project_';
 
@@ -216,9 +217,7 @@ export function StartTaskPickerModal({
                   <option value="">Select task type...</option>
                   {taskTypes.map((taskType) => (
                     <option key={taskType._id} value={taskType._id}>
-                      {showRate
-                        ? `${taskType.name} — $${taskType.rate}/hr`
-                        : taskType.name}
+                      {formatTaskTypeOptionLabel(taskType, showRate)}
                     </option>
                   ))}
                 </select>

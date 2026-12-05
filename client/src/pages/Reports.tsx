@@ -324,7 +324,7 @@ function Reports() {
             const project = typeof e.projectId === 'object' ? e.projectId : null;
             const client = project && typeof project.clientId === 'object' ? project.clientId : null;
             if (!taskType) return 0;
-            const rate = client ? getEffectiveRate(taskType, client) : taskType.rate;
+            const rate = getEffectiveRate(taskType, client, project);
             return (e.duration / 3600) * rate;
           };
           cmp = getAmount(a) - getAmount(b);

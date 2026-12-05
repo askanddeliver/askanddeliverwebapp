@@ -3,7 +3,7 @@ import {
   formatDate,
   formatCurrency,
   formatDurationHuman,
-  getEffectiveRate,
+  resolveBillableRate,
   secondsToHours,
 } from '../../utils/calculations';
 import type { ReportColumnDef } from '../../utils/reportColumns';
@@ -52,9 +52,11 @@ function cellValue(
       : null;
   const member = entry.userId ? userMap.get(entry.userId) : undefined;
   const hours = secondsToHours(entry.duration);
-  const effectiveRate = taskType ? (client ? getEffectiveRate(taskType, client) : taskType.rate) : 0;
+  const resolved = taskType ? resolveBillableRate(taskType, client, project) : null;
+  const effectiveRate = resolved?.effectiveRate ?? 0;
   const billed = Math.round(hours * effectiveRate * 100) / 100;
-  const discount = client && taskType ? client.taskDiscounts?.[taskType._id] || 0 : 0;
+  const discount = resolved?.discount ?? 0;
+  const baseRate = resolved?.baseRate ?? taskType?.rate ?? 0;
   const earnedRate = member?.earnedRates?.[taskType?._id || ''] ?? 0;
   const earned = Math.round(hours * (typeof earnedRate === 'number' ? earnedRate : 0) * 100) / 100;
 
@@ -80,11 +82,13 @@ function cellValue(
     case 'projectTask':
       return projectTask?.title || '';
     case 'taskType':
-      return taskType?.name || '';
+      return taskType
+        ? `${taskType.name}${taskType.isInternal ? ' (Internal)' : ''}`
+        : '';
     case 'description':
       return entry.description || '';
     case 'baseRate':
-      return taskType ? formatCurrency(taskType.rate) : '';
+      return taskType ? formatCurrency(baseRate) : '';
     case 'discount':
       return `${discount}%`;
     case 'effectiveRate':

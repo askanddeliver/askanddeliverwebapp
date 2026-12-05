@@ -37,8 +37,18 @@ export function TaskTypeList({
             className="w-4 h-4 rounded-full flex-shrink-0"
             style={{ backgroundColor: taskType.color }}
           />
-          <div className="flex-1">
-            <h3 className="font-bold text-gray-900">{taskType.name}</h3>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="font-bold text-gray-900">{taskType.name}</h3>
+              {taskType.isInternal && (
+                <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                  Internal
+                </span>
+              )}
+            </div>
+            {taskType.isInternal && (
+              <p className="text-xs text-gray-400 mt-0.5">Not billed to clients</p>
+            )}
           </div>
           <div className="text-lg font-bold text-gray-700">
             ${taskType.rate}

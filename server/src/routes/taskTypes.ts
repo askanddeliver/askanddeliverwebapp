@@ -28,7 +28,7 @@ router.post(
     const userId = extractUserId(req);
     if (!userId) throw createError('User ID not found in token', 401);
 
-    const { name, rate, color } = req.body;
+    const { name, rate, color, isInternal } = req.body;
 
     if (!name || !name.trim()) {
       throw createError('Task type name is required', 400);
@@ -42,6 +42,7 @@ router.post(
       name: name.trim(),
       rate,
       color: color || '#3B82F6',
+      isInternal: Boolean(isInternal),
     });
 
     res.status(201).json(taskType);
@@ -56,12 +57,13 @@ router.put(
     const userId = extractUserId(req);
     if (!userId) throw createError('User ID not found in token', 401);
 
-    const { name, rate, color } = req.body;
+    const { name, rate, color, isInternal } = req.body;
 
     const update: Record<string, unknown> = {};
     if (name !== undefined) update.name = name.trim();
     if (rate !== undefined) update.rate = rate;
     if (color !== undefined) update.color = color;
+    if (isInternal !== undefined) update.isInternal = Boolean(isInternal);
 
     const taskType = await TaskType.findOneAndUpdate(
       { _id: req.params.id, userId },
@@ -113,11 +115,11 @@ router.post(
     }
 
     const defaults = [
-      { name: 'Design', rate: 75, color: '#3B82F6' },
-      { name: 'Development', rate: 100, color: '#10B981' },
-      { name: 'Strategy', rate: 125, color: '#8B5CF6' },
-      { name: 'Meeting', rate: 50, color: '#F59E0B' },
-      { name: 'Admin', rate: 0, color: '#6B7280' },
+      { name: 'Design', rate: 75, color: '#3B82F6', isInternal: false },
+      { name: 'Development', rate: 100, color: '#10B981', isInternal: false },
+      { name: 'Strategy', rate: 125, color: '#8B5CF6', isInternal: false },
+      { name: 'Meeting', rate: 50, color: '#F59E0B', isInternal: false },
+      { name: 'Admin', rate: 0, color: '#6B7280', isInternal: true },
     ];
 
     const taskTypes = await TaskType.insertMany(

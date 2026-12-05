@@ -43,22 +43,25 @@ export function EntryRow({
       ? (entry.projectTaskId as ProjectTask)
       : null;
 
-  // Calculate amount using effective rate (with client discount)
+  // Calculate amount using effective rate (internal / project override / client discount)
   let amount: number | null = null;
-  if (showAmount && taskType && client) {
-    const effectiveRate = getEffectiveRate(taskType, client);
+  if (showAmount && taskType) {
+    const effectiveRate = getEffectiveRate(taskType, client, project);
     const hours = secondsToHours(entry.duration);
     amount = Math.round(hours * effectiveRate * 100) / 100;
-  } else if (showAmount && taskType) {
-    // No client data available, use base rate
-    const hours = secondsToHours(entry.duration);
-    amount = Math.round(hours * taskType.rate * 100) / 100;
   }
 
   const metaLine = (
     <>
       {client && <span>{clientPrimaryName(client)}</span>}
-      {taskType && <span>{client ? ` (${taskType.name})` : taskType.name}</span>}
+      {taskType && (
+        <span>
+          {client ? ' (' : ''}
+          {taskType.name}
+          {taskType.isInternal ? ' · Internal' : ''}
+          {client ? ')' : ''}
+        </span>
+      )}
       <span> &middot; {formatDate(entry.startTime)}</span>
     </>
   );

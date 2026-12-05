@@ -11,6 +11,8 @@ export function TaskDiscounts({
   discounts,
   onChange,
 }: TaskDiscountsProps) {
+  const billableTaskTypes = taskTypes.filter((tt) => !tt.isInternal);
+
   const updateDiscount = (taskTypeId: string, discount: number) => {
     onChange({
       ...discounts,
@@ -19,17 +21,18 @@ export function TaskDiscounts({
   };
 
   const setAllDiscounts = (percent: number) => {
-    const newDiscounts: Record<string, number> = {};
-    taskTypes.forEach((tt) => {
+    const newDiscounts: Record<string, number> = { ...discounts };
+    billableTaskTypes.forEach((tt) => {
       newDiscounts[tt._id] = percent;
     });
     onChange(newDiscounts);
   };
 
-  if (taskTypes.length === 0) {
+  if (billableTaskTypes.length === 0) {
     return (
       <p className="text-sm text-gray-500 italic">
-        No task types configured yet. Create task types first to set discounts.
+        No billable task types configured yet. Create task types first to set
+        discounts.
       </p>
     );
   }
@@ -68,7 +71,7 @@ export function TaskDiscounts({
       </div>
 
       <div className="space-y-3">
-        {taskTypes.map((taskType) => {
+        {billableTaskTypes.map((taskType) => {
           const discount = discounts[taskType._id] || 0;
           const effectiveRate = taskType.rate * (1 - discount / 100);
 

@@ -5,8 +5,7 @@ import { TimeEntry, Client, IClient, ITimeEntry, IProject, ITaskType, LineItem, 
 import {
   parseDateStart,
   parseDateEnd,
-  getDiscountPercent,
-  getEffectiveRate,
+  resolveBillableRate,
 } from '../utils/calculations';
 import { clientPrimaryName } from '../utils/clientDisplay';
 
@@ -208,13 +207,16 @@ router.post(
       });
     }
 
-    // Exclude internal (self-work) clients from invoice candidate data
+    // Exclude internal (self-work) clients and internal task types from invoice candidates
     filteredEntries = filteredEntries.filter((entry) => {
       const project = entry.projectId as unknown as IProject & {
         clientId: { _id: string; isInternal?: boolean } | null;
       };
       const c = project?.clientId;
-      return c && c.isInternal !== true;
+      if (!c || c.isInternal === true) return false;
+      const taskType = entry.taskTypeId as unknown as ITaskType | null;
+      if (taskType?.isInternal === true) return false;
+      return true;
     });
 
     if (requestedMemberIds.length > 0) {
@@ -313,14 +315,19 @@ router.post(
       if (!taskType) continue;
 
       // Resolve the client for THIS entry (each entry may belong to a different client)
-      const project = entry.projectId as unknown as IProject & { clientId: { _id: string } };
+      const project = entry.projectId as unknown as IProject & {
+        _id: { toString(): string };
+        title?: string;
+        clientId: { _id: string };
+        taskRates?: Map<string, number> | Record<string, number>;
+      };
       const entryClientId = project?.clientId?._id?.toString();
       const entryClient = entryClientId ? clientCache.get(entryClientId) || null : null;
+      const projectId = project?._id?.toString() || 'unknown';
 
       const taskTypeKey = taskType._id.toString();
-      const discount = getDiscountPercent(entryClient, taskTypeKey);
-      const clampedDiscount = Math.min(100, Math.max(0, discount));
-      const effectiveRate = getEffectiveRate(taskType, entryClient);
+      const resolved = resolveBillableRate(taskType, entryClient, project);
+      const { baseRate, discount: clampedDiscount, effectiveRate } = resolved;
       const hours = (entry as ITimeEntry).duration / 3600;
       const amount = hours * effectiveRate;
 
@@ -339,18 +346,27 @@ router.post(
         margin,
       });
 
-      // When grouping by task type, we also need to account for different
-      // clients having different discounts on the same task type.
-      // Use a composite key of taskTypeId + clientId for accurate grouping.
+      // Group by task type (+ client when multi-client). When a project override
+      // is in play, also split by project so different absolute rates do not merge.
+      const hasProjectOverride = resolved.source === 'PROJECT_OVERRIDE';
       const groupKey = singleClientId
-        ? taskTypeKey  // Single client: group by task type only
-        : `${taskTypeKey}:${entryClientId || 'unknown'}`; // Multi-client: group by task+client
+        ? hasProjectOverride
+          ? `${taskTypeKey}:p:${projectId}`
+          : taskTypeKey
+        : hasProjectOverride
+          ? `${taskTypeKey}:${entryClientId || 'unknown'}:p:${projectId}`
+          : `${taskTypeKey}:${entryClientId || 'unknown'}`;
+
+      const lineName =
+        hasProjectOverride && project?.title
+          ? `${taskType.name} (${project.title})`
+          : taskType.name;
 
       if (!lineItems.has(groupKey)) {
         lineItems.set(groupKey, {
-          taskTypeName: taskType.name,
+          taskTypeName: lineName,
           taskTypeColor: taskType.color,
-          baseRate: taskType.rate,
+          baseRate,
           discount: clampedDiscount,
           effectiveRate,
           hours: 0,

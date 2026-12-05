@@ -6,6 +6,7 @@ import {
   KIND_PILL_COLORS,
 } from '../../utils/blockColors';
 import { clientOptionLabel, clientPrimaryName, compareClientDisplay } from '../../utils/clientDisplay';
+import { formatTaskTypeOptionLabel } from '../../utils/calculations';
 import { HOUR_END, HOUR_START, shiftBlockToCalendarDate } from './calendarUtils';
 import {
   emptyWeeklyDays,
@@ -424,7 +425,7 @@ export function TimeBlockEditorModal({
                 <option value="">— Optional —</option>
                 {taskTypes.map((t) => (
                   <option key={t._id} value={t._id}>
-                    {t.name}
+                    {formatTaskTypeOptionLabel(t, false)}
                   </option>
                 ))}
               </select>

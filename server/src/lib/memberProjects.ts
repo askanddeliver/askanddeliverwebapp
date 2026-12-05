@@ -77,6 +77,7 @@ export function stripProjectFinancials<T extends Record<string, unknown>>(projec
     retainerMonthlyFee,
     retainerFeeInvoiceLabel,
     fixedPriceInvoiceLabel,
+    taskRates,
     ...rest
   } = project;
   void budget;
@@ -86,5 +87,6 @@ export function stripProjectFinancials<T extends Record<string, unknown>>(projec
   void retainerMonthlyFee;
   void retainerFeeInvoiceLabel;
   void fixedPriceInvoiceLabel;
+  void taskRates;
   return rest;
 }

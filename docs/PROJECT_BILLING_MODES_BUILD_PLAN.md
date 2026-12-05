@@ -48,8 +48,8 @@ This document describes expanding **Ask And Deliver** so projects can be tracked
 |------|----------------|
 | **`Project` model** | Optional numeric `budget` (≥ 0). No enum for what it represents. |
 | **Project UI** | `ProjectModal` edits budget; `ProjectCard` shows “Budget: $X” when set. No burn, no hours-vs-budget. |
-| **Time entries** | Always tied to `projectId`, `taskTypeId`, duration; rates come from `TaskType` + client `taskDiscounts`. |
-| **Reports / `POST /api/reports/generate-invoice`** | Aggregates **billed amount = hours × effective rate** per task type (+ fixed `LineItem`s). Totals are always sum of those amounts. **No project-level override.** |
+| **Time entries** | Always tied to `projectId`, `taskTypeId`, duration; rates come from `TaskType` + client `taskDiscounts`, with optional **project `taskRates`** absolute overrides. Internal task types (`TaskType.isInternal`) are tracked but excluded from payable invoices. |
+| **Reports / `POST /api/reports/generate-invoice`** | Aggregates **billed amount = hours × effective rate** per task type (+ fixed `LineItem`s). Precedence: project `taskRates` absolute override → else `TaskType.rate × client taskDiscounts`. Internal task types excluded from payable candidates. |
 | **`Invoice` persistence** | Snapshots `items`, `total`, `totalHours`, margins, etc. All items are hourly rollups or fixed costs. |
 | **Documentation** | README lists “Budget tracking — Optional budget field per project” as a feature; ARCHITECTURE ERD shows `budget` on Project without semantics. |
 
@@ -61,9 +61,10 @@ This document describes expanding **Ask And Deliver** so projects can be tracked
 
 ### Mode A — `HOURLY` (default)
 
-- **Tracking:** Same as today: time entries accrue billable value via task types and discounts.
+- **Tracking:** Time entries accrue billable value via task types, optional project absolute `taskRates`, else client discounts.
 - **Budget:** Optional `budget` may represent an informal **dollar ceiling** for your own planning (see [Standing budget](#mode-b--hourly--standing_budget)).
-- **Invoice:** Current behavior: roll up hours × effective rates (+ line items).
+- **Invoice:** Roll up hours × resolved effective rates (+ line items). Use **Lock current rates** on a project to grandfather today’s effective rates before raising global list rates.
+- **Internal task types:** Hours remain visible for cost; excluded from payable invoice totals.
 
 ### Mode B — `HOURLY` + `standingBudget` (optional sub-behavior)
 

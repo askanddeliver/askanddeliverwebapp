@@ -1,9 +1,17 @@
-import { useState, useEffect, FormEvent } from 'react';
-import { X, Plus, Trash2 } from 'lucide-react';
-import type { Client, Project, ProjectBillingMode, ProjectStatus, User } from '../../types';
-import { usersApi } from '../../services/api';
+import { useState, useEffect, FormEvent, useMemo } from 'react';
+import { X, Plus, Trash2, Lock } from 'lucide-react';
+import type {
+  Client,
+  Project,
+  ProjectBillingMode,
+  ProjectStatus,
+  TaskType,
+  User,
+} from '../../types';
+import { taskTypesApi, usersApi } from '../../services/api';
 import { BriefEditor } from './BriefEditor';
 import { clientOptionLabel, compareClientDisplay } from '../../utils/clientDisplay';
+import { getEffectiveRate } from '../../utils/calculations';
 
 interface ProjectModalProps {
   project?: Project | null;
@@ -35,6 +43,8 @@ export interface ProjectModalSaveData {
   retainerMonthlyFee?: number;
   retainerFeeInvoiceLabel?: string;
   fixedPriceInvoiceLabel?: string;
+  /** Absolute $/hr overrides; empty object clears all overrides */
+  taskRates?: Record<string, number>;
   assignedMemberIds?: string[];
 }
 
@@ -78,6 +88,9 @@ export function ProjectModal({
   const [fixedPriceInvoiceLabel, setFixedPriceInvoiceLabel] = useState('');
   const [assignedMemberIds, setAssignedMemberIds] = useState<string[]>([]);
   const [teamMembers, setTeamMembers] = useState<User[]>([]);
+  const [taskTypes, setTaskTypes] = useState<TaskType[]>([]);
+  /** Empty string = inherit list/client rate */
+  const [taskRateInputs, setTaskRateInputs] = useState<Record<string, string>>({});
   const [billingError, setBillingError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'basic' | 'brief'>('basic');
 
@@ -89,7 +102,21 @@ export function ProjectModal({
         setTeamMembers((res.data || []).filter((u) => u.role === 'member' && u.status === 'active'))
       )
       .catch(() => setTeamMembers([]));
+    taskTypesApi
+      .getAll()
+      .then((res) => setTaskTypes(res.data || []))
+      .catch(() => setTaskTypes([]));
   }, [isOpen]);
+
+  const selectedClient = useMemo(
+    () => clients.find((c) => c._id === clientId) || null,
+    [clients, clientId]
+  );
+
+  const billableTaskTypes = useMemo(
+    () => taskTypes.filter((tt) => !tt.isInternal),
+    [taskTypes]
+  );
 
   useEffect(() => {
     if (project) {
@@ -135,6 +162,13 @@ export function ProjectModal({
       setRetainerFeeInvoiceLabel(project.retainerFeeInvoiceLabel || '');
       setFixedPriceInvoiceLabel(project.fixedPriceInvoiceLabel || '');
       setAssignedMemberIds(project.assignedMemberIds || []);
+      const rates: Record<string, string> = {};
+      if (project.taskRates) {
+        for (const [id, rate] of Object.entries(project.taskRates)) {
+          rates[id] = String(rate);
+        }
+      }
+      setTaskRateInputs(rates);
     } else {
       setClientId('');
       setTitle('');
@@ -157,6 +191,7 @@ export function ProjectModal({
       setRetainerFeeInvoiceLabel('');
       setFixedPriceInvoiceLabel('');
       setAssignedMemberIds([]);
+      setTaskRateInputs({});
     }
     setBillingError(null);
     setActiveTab(initialTab);
@@ -203,6 +238,52 @@ export function ProjectModal({
     );
   };
 
+  const setTaskRateInput = (taskTypeId: string, value: string) => {
+    setTaskRateInputs((prev) => {
+      const next = { ...prev };
+      if (!value.trim()) {
+        delete next[taskTypeId];
+      } else {
+        next[taskTypeId] = value;
+      }
+      return next;
+    });
+  };
+
+  const clearTaskRate = (taskTypeId: string) => {
+    setTaskRateInputs((prev) => {
+      const next = { ...prev };
+      delete next[taskTypeId];
+      return next;
+    });
+  };
+
+  /** Seed absolute overrides from today's list × client discount (billable types only). */
+  const lockCurrentRates = () => {
+    if (!selectedClient) {
+      setBillingError('Select a client before locking rates.');
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const tt of billableTaskTypes) {
+      const effective = getEffectiveRate(tt, selectedClient);
+      next[tt._id] = String(Math.round(effective * 100) / 100);
+    }
+    setTaskRateInputs(next);
+    setBillingError(null);
+  };
+
+  const buildTaskRatesPayload = (): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const [id, raw] of Object.entries(taskRateInputs)) {
+      const n = parseFloat(raw);
+      if (Number.isFinite(n) && n >= 0) {
+        out[id] = n;
+      }
+    }
+    return out;
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !clientId) return;
@@ -238,6 +319,17 @@ export function ProjectModal({
         return;
       }
     }
+
+    for (const [id, raw] of Object.entries(taskRateInputs)) {
+      if (!raw.trim()) continue;
+      const n = parseFloat(raw);
+      if (!Number.isFinite(n) || n < 0) {
+        const name = taskTypes.find((t) => t._id === id)?.name || id;
+        setBillingError(`Invalid override rate for ${name}.`);
+        return;
+      }
+    }
+
     setBillingError(null);
 
     onSave({
@@ -273,6 +365,7 @@ export function ProjectModal({
         billingMode === 'FIXED_PRICE' && fixedPriceInvoiceLabel.trim()
           ? fixedPriceInvoiceLabel.trim()
           : undefined,
+      taskRates: buildTaskRatesPayload(),
       assignedMemberIds,
     });
   };
@@ -548,6 +641,106 @@ export function ProjectModal({
                         placeholder="Optional description on retainer fee invoices"
                       />
                     </div>
+                  </div>
+                )}
+
+                {billingMode === 'HOURLY' && (
+                  <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-medium text-gray-900">
+                          Task rate overrides
+                        </h3>
+                        <p className="text-xs text-gray-500 mt-0.5 max-w-md">
+                          Set an absolute $/hr for this project. Overrides win over list rate ×
+                          client discount. Leave blank to inherit. Use Lock current rates before
+                          raising global rates so uninvoiced hours keep today&apos;s economics.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={lockCurrentRates}
+                        disabled={!selectedClient || billableTaskTypes.length === 0}
+                        className="btn-secondary text-xs inline-flex items-center gap-1.5 shrink-0"
+                        title={
+                          selectedClient
+                            ? 'Seed overrides from current list × client discount'
+                            : 'Select a client first'
+                        }
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        Lock current rates
+                      </button>
+                    </div>
+
+                    {billableTaskTypes.length === 0 ? (
+                      <p className="text-xs text-gray-500">
+                        No billable task types yet. Create them under Task Types.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="text-left text-xs text-gray-500 border-b border-gray-200">
+                              <th className="py-2 pr-2 font-medium">Task type</th>
+                              <th className="py-2 pr-2 font-medium">List</th>
+                              <th className="py-2 pr-2 font-medium">Client effective</th>
+                              <th className="py-2 pr-2 font-medium">Override $/hr</th>
+                              <th className="py-2 font-medium w-16" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {billableTaskTypes.map((tt) => {
+                              const clientEffective = selectedClient
+                                ? getEffectiveRate(tt, selectedClient)
+                                : tt.rate;
+                              const overrideVal = taskRateInputs[tt._id] ?? '';
+                              return (
+                                <tr key={tt._id} className="border-b border-gray-100 last:border-0">
+                                  <td className="py-2 pr-2">
+                                    <span className="inline-flex items-center gap-2">
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                                        style={{ backgroundColor: tt.color }}
+                                      />
+                                      <span className="font-medium text-gray-800">{tt.name}</span>
+                                    </span>
+                                  </td>
+                                  <td className="py-2 pr-2 text-gray-500 tabular-nums">
+                                    ${tt.rate}
+                                  </td>
+                                  <td className="py-2 pr-2 text-gray-500 tabular-nums">
+                                    ${Math.round(clientEffective * 100) / 100}
+                                  </td>
+                                  <td className="py-2 pr-2">
+                                    <input
+                                      type="number"
+                                      value={overrideVal}
+                                      onChange={(e) => setTaskRateInput(tt._id, e.target.value)}
+                                      className="input py-1.5 text-sm w-28"
+                                      placeholder="Inherit"
+                                      min="0"
+                                      step="0.01"
+                                    />
+                                  </td>
+                                  <td className="py-2">
+                                    {overrideVal !== '' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => clearTaskRate(tt._id)}
+                                        className="text-xs text-gray-500 hover:text-gray-800"
+                                      >
+                                        Clear
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </div>
                 )}
 

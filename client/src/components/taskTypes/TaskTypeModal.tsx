@@ -6,7 +6,12 @@ interface TaskTypeModalProps {
   taskType?: TaskType | null;
   isOpen: boolean;
   onClose: () => void;
-  onSave: (data: { name: string; rate: number; color: string }) => void;
+  onSave: (data: {
+    name: string;
+    rate: number;
+    color: string;
+    isInternal: boolean;
+  }) => void;
 }
 
 const COLOR_OPTIONS = [
@@ -31,16 +36,19 @@ export function TaskTypeModal({
   const [name, setName] = useState('');
   const [rate, setRate] = useState('');
   const [color, setColor] = useState('#3B82F6');
+  const [isInternal, setIsInternal] = useState(false);
 
   useEffect(() => {
     if (taskType) {
       setName(taskType.name);
       setRate(taskType.rate.toString());
       setColor(taskType.color);
+      setIsInternal(Boolean(taskType.isInternal));
     } else {
       setName('');
       setRate('');
       setColor('#3B82F6');
+      setIsInternal(false);
     }
   }, [taskType, isOpen]);
 
@@ -52,6 +60,7 @@ export function TaskTypeModal({
       name: name.trim(),
       rate: parseFloat(rate) || 0,
       color,
+      isInternal,
     });
   };
 
@@ -102,6 +111,32 @@ export function TaskTypeModal({
               step="0.01"
               required
             />
+            {isInternal && (
+              <p className="text-xs text-gray-500 mt-1">
+                Rate is for cost context only — internal types are not billed to
+                clients.
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isInternal}
+                onChange={(e) => setIsInternal(e.target.checked)}
+                className="mt-1 rounded border-gray-300"
+              />
+              <span>
+                <span className="block text-sm font-medium text-gray-700">
+                  Internal (non-billable)
+                </span>
+                <span className="block text-xs text-gray-500 mt-0.5">
+                  Hours stay trackable for cost visibility but are excluded from
+                  client invoices and payable totals.
+                </span>
+              </span>
+            </label>
           </div>
 
           <div>

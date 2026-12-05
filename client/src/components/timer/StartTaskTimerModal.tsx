@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Play, X } from 'lucide-react';
 import type { Project, ProjectTask, TaskType } from '../../types';
 import { clientPrimaryName } from '../../utils/clientDisplay';
+import { formatTaskTypeOptionLabel } from '../../utils/calculations';
 
 const STORAGE_KEY_PREFIX = 'aad_last_task_type_project_';
 
@@ -116,7 +117,7 @@ export function StartTaskTimerModal({
                   <option value="">Select task type...</option>
                   {taskTypes.map((tt) => (
                     <option key={tt._id} value={tt._id}>
-                      {showRate ? `${tt.name} — $${tt.rate}/hr` : tt.name}
+                      {formatTaskTypeOptionLabel(tt, showRate)}
                     </option>
                   ))}
                 </select>

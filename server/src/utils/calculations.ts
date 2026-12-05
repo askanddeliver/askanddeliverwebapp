@@ -1,5 +1,6 @@
 import { ITaskType } from '../models/TaskType';
 import { IClient } from '../models/Client';
+import { IProject } from '../models/Project';
 
 /**
  * Read discount percentage for a task type from client.taskDiscounts.
@@ -21,17 +22,99 @@ export function getDiscountPercent(
 }
 
 /**
- * Effective hourly rate after applying client-specific discount.
- * Discount is stored as a percentage (0-100).
+ * Read absolute project task rate override when present.
+ * Handles Mongoose Map and plain objects. Returns undefined when unset (inherit).
+ */
+export function getProjectTaskRate(
+  project: IProject | { taskRates?: Map<string, number> | Record<string, number> } | null | undefined,
+  taskTypeId: string
+): number | undefined {
+  if (!project || !project.taskRates) return undefined;
+
+  let raw: unknown;
+  if (typeof (project.taskRates as Map<string, number>).get === 'function') {
+    raw = (project.taskRates as Map<string, number>).get(taskTypeId);
+  } else {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    raw = (project.taskRates as any)[taskTypeId];
+  }
+
+  if (raw === undefined || raw === null || raw === '') return undefined;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  return n;
+}
+
+export type BillableRateSource =
+  | 'INTERNAL'
+  | 'PROJECT_OVERRIDE'
+  | 'CLIENT_DISCOUNT'
+  | 'LIST';
+
+export interface ResolvedBillableRate {
+  baseRate: number;
+  discount: number;
+  effectiveRate: number;
+  source: BillableRateSource;
+  isBillable: boolean;
+}
+
+/**
+ * Resolve billed hourly rate with precedence:
+ * 1. Internal task type → $0 (not payable)
+ * 2. Project taskRates absolute override (no client discount on top)
+ * 3. TaskType.rate × client taskDiscounts
+ */
+export function resolveBillableRate(
+  taskType: ITaskType,
+  client: IClient | null | undefined,
+  project?: IProject | { taskRates?: Map<string, number> | Record<string, number> } | null
+): ResolvedBillableRate {
+  const taskTypeId = taskType._id.toString();
+
+  if (taskType.isInternal === true) {
+    return {
+      baseRate: taskType.rate,
+      discount: 0,
+      effectiveRate: 0,
+      source: 'INTERNAL',
+      isBillable: false,
+    };
+  }
+
+  const override = getProjectTaskRate(project, taskTypeId);
+  if (override !== undefined) {
+    return {
+      baseRate: override,
+      discount: 0,
+      effectiveRate: override,
+      source: 'PROJECT_OVERRIDE',
+      isBillable: true,
+    };
+  }
+
+  const discount = getDiscountPercent(client, taskTypeId);
+  const clampedDiscount = Math.min(100, Math.max(0, discount));
+  const effectiveRate = taskType.rate * (1 - clampedDiscount / 100);
+
+  return {
+    baseRate: taskType.rate,
+    discount: clampedDiscount,
+    effectiveRate,
+    source: clampedDiscount > 0 ? 'CLIENT_DISCOUNT' : 'LIST',
+    isBillable: true,
+  };
+}
+
+/**
+ * Effective hourly rate after internal / project override / client discount.
  */
 export function getEffectiveRate(
   taskType: ITaskType,
-  client: IClient | null | undefined
+  client: IClient | null | undefined,
+  project?: IProject | { taskRates?: Map<string, number> | Record<string, number> } | null
 ): number {
-  const taskTypeId = taskType._id.toString();
-  const discount = getDiscountPercent(client, taskTypeId);
-  const clampedDiscount = Math.min(100, Math.max(0, discount));
-  return taskType.rate * (1 - clampedDiscount / 100);
+  return resolveBillableRate(taskType, client, project).effectiveRate;
 }
 
 /**

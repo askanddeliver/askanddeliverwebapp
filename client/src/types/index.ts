@@ -136,6 +136,11 @@ export interface Project {
   /** Line label on retainer fee invoices */
   retainerFeeInvoiceLabel?: string;
   fixedPriceInvoiceLabel?: string;
+  /**
+   * Absolute $/hr overrides keyed by taskTypeId.
+   * When set, wins over TaskType.rate × client discount (HOURLY).
+   */
+  taskRates?: Record<string, number>;
   assignedMemberIds?: string[];
   /** Shared Drive folder id once a Google Doc has been created. */
   googleFolderId?: string;
@@ -185,6 +190,8 @@ export interface TaskType {
   name: string;
   rate: number;
   color: string;
+  /** Non-billable / internal tracking — excluded from client invoices */
+  isInternal?: boolean;
   createdAt: string;
   updatedAt: string;
 }

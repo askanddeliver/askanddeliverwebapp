@@ -68,17 +68,23 @@ export async function computeUnbilledWip(workspaceOwnerId: string) {
     .lean();
 
   let amount = 0;
+  let billableEntryCount = 0;
   for (const entry of entries) {
     const taskType = entry.taskTypeId as unknown as ITaskType | null;
     if (!taskType) continue;
+    if (taskType.isInternal === true) continue;
     const project = entry.projectId as unknown as IProject & { clientId?: IClient };
     const client = project?.clientId;
-    amount += calculateAmount(entry.duration || 0, getEffectiveRate(taskType, client));
+    amount += calculateAmount(
+      entry.duration || 0,
+      getEffectiveRate(taskType, client, project)
+    );
+    billableEntryCount += 1;
   }
 
   return {
     amount: Math.round(amount * 100) / 100,
-    entryCount: entries.length,
+    entryCount: billableEntryCount,
   };
 }
 

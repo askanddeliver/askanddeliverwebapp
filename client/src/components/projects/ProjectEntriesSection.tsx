@@ -3,6 +3,7 @@ import { Play, Plus, Square } from 'lucide-react';
 import type { Project, ProjectTask, TaskType, TimeEntry } from '../../types';
 import { EntryList } from '../entries/EntryList';
 import { TimerDisplay } from '../timer/TimerDisplay';
+import { formatTaskTypeOptionLabel } from '../../utils/calculations';
 
 const PAGE_SIZE = 50;
 
@@ -97,7 +98,7 @@ export function ProjectEntriesSection({
             <option value="">Select task type...</option>
             {taskTypes.map((tt) => (
               <option key={tt._id} value={tt._id}>
-                {showRate ? `${tt.name} — $${tt.rate}/hr` : tt.name}
+                {formatTaskTypeOptionLabel(tt, showRate)}
               </option>
             ))}
           </select>

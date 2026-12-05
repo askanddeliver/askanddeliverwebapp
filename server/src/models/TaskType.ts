@@ -5,6 +5,8 @@ export interface ITaskType extends Document {
   name: string;
   rate: number;
   color: string;
+  /** Non-billable / internal tracking — excluded from client invoices and payable totals */
+  isInternal: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +31,10 @@ const TaskTypeSchema = new Schema<ITaskType>(
     color: {
       type: String,
       default: '#3B82F6',
+    },
+    isInternal: {
+      type: Boolean,
+      default: false,
     },
   },
   {

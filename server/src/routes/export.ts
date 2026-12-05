@@ -20,8 +20,7 @@ import {
 import {
   parseDateStart,
   parseDateEnd,
-  getEffectiveRate,
-  getDiscountPercent,
+  resolveBillableRate,
   calculateAmount,
   secondsToHours,
 } from '../utils/calculations';
@@ -433,19 +432,26 @@ router.post(
       const project = entry.projectId as unknown as IProject & {
         clientId: { _id: string; name: string };
         billingMode?: string;
+        taskRates?: Map<string, number> | Record<string, number>;
       };
       const taskType = entry.taskTypeId as unknown as ITaskType | null;
       const projectTask = entry.projectTaskId as unknown as IProjectTask | null;
       const entryClientId = project?.clientId?._id?.toString();
       const entryClient = entryClientId ? clientCache.get(entryClientId) || null : null;
       const hours = secondsToHours(timed.duration);
-      const effectiveRate = taskType ? getEffectiveRate(taskType, entryClient) : 0;
-      const billed = taskType ? calculateAmount(timed.duration, effectiveRate) : 0;
+      const resolved = taskType
+        ? resolveBillableRate(taskType, entryClient, project)
+        : null;
+      const effectiveRate = resolved?.effectiveRate ?? 0;
+      const billed = taskType
+        ? calculateAmount(timed.duration, effectiveRate)
+        : 0;
       const member = timed.userId ? userMap.get(timed.userId) : undefined;
       const taskTypeKey = taskType?._id?.toString() || '';
       const earnedRate = member?.earnedRates?.[taskTypeKey] ?? 0;
       const earned = hours * (typeof earnedRate === 'number' ? earnedRate : 0);
-      const discount = taskType ? getDiscountPercent(entryClient, taskTypeKey) : 0;
+      const discount = resolved?.discount ?? 0;
+      const baseRate = resolved?.baseRate ?? taskType?.rate ?? 0;
 
       switch (column) {
         case 'date':
@@ -473,7 +479,7 @@ router.post(
         case 'description':
           return timed.description || '';
         case 'baseRate':
-          return money(taskType?.rate || 0);
+          return money(baseRate);
         case 'discount':
           return `${discount}%`;
         case 'effectiveRate':

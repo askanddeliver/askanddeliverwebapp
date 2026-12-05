@@ -24,8 +24,18 @@ export function projectBillingSummary(project: Project, showAmounts: boolean): s
         : '';
     return `Retainer · ${project.retainerHoursTotal} hrs${adj}${fee}`;
   }
+  const overrideCount = project.taskRates
+    ? Object.keys(project.taskRates).length
+    : 0;
+  const overrideNote =
+    overrideCount > 0
+      ? ` · ${overrideCount} rate override${overrideCount === 1 ? '' : 's'}`
+      : '';
   if (mode === 'HOURLY' && project.budget) {
-    return `Hourly · Budget $${project.budget.toLocaleString()}`;
+    return `Hourly · Budget $${project.budget.toLocaleString()}${overrideNote}`;
+  }
+  if (mode === 'HOURLY') {
+    return `Hourly${overrideNote}`;
   }
   return 'Hourly';
 }

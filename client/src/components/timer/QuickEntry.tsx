@@ -4,6 +4,7 @@ import type { Project, TaskType, ProjectTask } from '../../types';
 import { projectClientId, uniqueClientsFromProjects } from '../../utils/projectClient';
 import { clientOptionLabel } from '../../utils/clientDisplay';
 import { taskProjectId } from '../../utils/projectTasks';
+import { formatTaskTypeOptionLabel } from '../../utils/calculations';
 
 interface QuickEntryProps {
   projects: Project[];
@@ -162,7 +163,7 @@ export function QuickEntry({ projects, taskTypes, projectTasks, showRate = true,
               <option value="">Select task type...</option>
               {taskTypes.map((tt) => (
                 <option key={tt._id} value={tt._id}>
-                  {showRate ? `${tt.name} — $${tt.rate}/hr` : tt.name}
+                  {formatTaskTypeOptionLabel(tt, showRate)}
                 </option>
               ))}
             </select>

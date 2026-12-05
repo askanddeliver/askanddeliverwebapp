@@ -4,6 +4,7 @@ import type { Project, TaskType, ProjectTask } from '../../types';
 import { projectClientId, uniqueClientsFromProjects } from '../../utils/projectClient';
 import { clientOptionLabel } from '../../utils/clientDisplay';
 import { taskProjectId } from '../../utils/projectTasks';
+import { formatTaskTypeOptionLabel } from '../../utils/calculations';
 
 interface TimerControlsProps {
   projects: Project[];
@@ -126,7 +127,7 @@ export function TimerControls({
             <option value="">Select task type...</option>
             {taskTypes.map((taskType) => (
               <option key={taskType._id} value={taskType._id}>
-                {showRate ? `${taskType.name} — $${taskType.rate}/hr` : taskType.name}
+                {formatTaskTypeOptionLabel(taskType, showRate)}
               </option>
             ))}
           </select>

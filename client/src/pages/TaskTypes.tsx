@@ -49,6 +49,7 @@ function TaskTypes() {
     name: string;
     rate: number;
     color: string;
+    isInternal: boolean;
   }) => {
     try {
       if (editingTaskType) {

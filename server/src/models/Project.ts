@@ -33,6 +33,11 @@ export interface IProject extends Document {
   retainerFeeInvoiceLabel?: string;
   /** Optional line label on fixed-price invoices */
   fixedPriceInvoiceLabel?: string;
+  /**
+   * Absolute $/hr overrides keyed by taskTypeId.
+   * When set for a task type, wins over TaskType.rate × client discount (HOURLY only).
+   */
+  taskRates?: Map<string, number>;
   /** Assigned creative team members (Auth0 subs) */
   assignedMemberIds?: string[];
   /** Shared Drive folder for this project's Google Docs. Set on first doc. */
@@ -131,6 +136,11 @@ const ProjectSchema = new Schema<IProject>(
     fixedPriceInvoiceLabel: {
       type: String,
       trim: true,
+    },
+    taskRates: {
+      type: Map,
+      of: Number,
+      default: undefined,
     },
     assignedMemberIds: {
       type: [String],

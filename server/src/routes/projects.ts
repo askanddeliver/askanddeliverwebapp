@@ -4,6 +4,7 @@ import { checkJwt, AuthRequest, extractUserId, getWorkspaceOwnerId, requireAdmin
 import { asyncHandler, createError } from '../middleware/errorHandler';
 import {
   Project,
+  TaskType,
   TimeEntry,
   TimeBlock,
   User,
@@ -59,6 +60,49 @@ function assertProjectBillingValid(
       throw createError('Retainer monthly fee must be a non-negative number', 400);
     }
   }
+}
+
+/**
+ * Normalize project taskRates from the request body.
+ * Returns undefined when the field was not sent (leave unchanged on update),
+ * null when the map should be cleared, or a validated Record of absolute $/hr.
+ */
+async function normalizeTaskRates(
+  workspaceOwnerId: string,
+  raw: unknown
+): Promise<Record<string, number> | null | undefined> {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw createError('taskRates must be an object keyed by task type id', 400);
+  }
+
+  const entries = Object.entries(raw as Record<string, unknown>).filter(
+    ([, v]) => v !== undefined && v !== null && v !== ''
+  );
+  if (entries.length === 0) return null;
+
+  const ids = entries.map(([id]) => id);
+  const validTypes = await TaskType.find({
+    userId: workspaceOwnerId,
+    _id: { $in: ids },
+  })
+    .select('_id')
+    .lean();
+  const validSet = new Set(validTypes.map((t) => t._id.toString()));
+
+  const out: Record<string, number> = {};
+  for (const [id, val] of entries) {
+    if (!validSet.has(id)) {
+      throw createError(`Unknown task type in taskRates: ${id}`, 400);
+    }
+    const n = typeof val === 'number' ? val : parseFloat(String(val));
+    if (!Number.isFinite(n) || n < 0) {
+      throw createError(`Invalid rate for task type ${id}`, 400);
+    }
+    out[id] = n;
+  }
+  return out;
 }
 
 const router = Router();
@@ -230,10 +274,16 @@ router.get(
       } | null;
       if (!proj?._id) continue;
 
+      if (taskType.isInternal === true) continue;
+
       const pid = proj._id.toString();
       const client = proj.clientId as Parameters<typeof getEffectiveRate>[1];
       const hours = (entry.duration || 0) / 3600;
-      const rate = getEffectiveRate(taskType, client);
+      const rate = getEffectiveRate(
+        taskType,
+        client,
+        proj as Parameters<typeof getEffectiveRate>[2]
+      );
       const amount = Math.round(hours * rate * 100) / 100;
       billedByProject.set(pid, (billedByProject.get(pid) || 0) + amount);
     }
@@ -408,6 +458,7 @@ router.post(
       retainerFeeInvoiceLabel,
       fixedPriceInvoiceLabel,
       assignedMemberIds: rawAssignedMemberIds,
+      taskRates: rawTaskRates,
     } = req.body;
 
     if (!title || !title.trim()) {
@@ -438,6 +489,8 @@ router.post(
       rawAssignedMemberIds
     );
 
+    const taskRates = await normalizeTaskRates(userId, rawTaskRates);
+
     const project = await Project.create({
       userId,
       clientId,
@@ -466,6 +519,7 @@ router.post(
         typeof fixedPriceInvoiceLabel === 'string'
           ? fixedPriceInvoiceLabel.trim() || undefined
           : undefined,
+      ...(taskRates ? { taskRates } : {}),
       assignedMemberIds,
     });
 
@@ -510,6 +564,7 @@ router.put(
       retainerFeeInvoiceLabel,
       fixedPriceInvoiceLabel,
       assignedMemberIds: rawAssignedMemberIds,
+      taskRates: rawTaskRates,
     } = req.body;
 
     const existing = await Project.findOne({ _id: req.params.id, userId });
@@ -573,6 +628,11 @@ router.put(
       );
     }
 
+    const normalizedTaskRates =
+      rawTaskRates !== undefined
+        ? await normalizeTaskRates(userId, rawTaskRates)
+        : undefined;
+
     const previousAssignedMemberIds = existing.assignedMemberIds || [];
     const previousStatus = existing.status;
     const previousClientId = String(existing.clientId);
@@ -628,6 +688,12 @@ router.put(
         unsetPayload.agreedAmount = 1;
         unsetPayload.fixedPriceInvoiceLabel = 1;
       }
+    }
+
+    if (normalizedTaskRates === null) {
+      unsetPayload.taskRates = 1;
+    } else if (normalizedTaskRates) {
+      update.taskRates = normalizedTaskRates;
     }
 
     const setPayload = { ...update };
