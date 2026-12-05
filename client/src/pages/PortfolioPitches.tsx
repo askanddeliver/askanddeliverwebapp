@@ -256,10 +256,16 @@ function PortfolioPitches() {
               onChange={(e) =>
                 setDraft((current) => ({ ...current, summary: e.target.value }))
               }
-              rows={5}
+              rows={8}
               className="input mt-1"
-              placeholder="A short note about why these projects are relevant."
+              placeholder={
+                'Separate paragraphs with a blank line.\n\nOn desktop, an optional opening paragraph sits beside the first project; each following paragraph pairs with the next project in order. Extra paragraphs after the work appear as closing copy. On phones the full note stays above the project list.'
+              }
             />
+            <p className="mt-1.5 text-xs text-gray-500">
+              Blank lines split paragraphs. Desktop pairs them with projects in order; phones show the
+              full note first.
+            </p>
           </label>
 
           <div className="mt-5 grid gap-4 md:grid-cols-2">

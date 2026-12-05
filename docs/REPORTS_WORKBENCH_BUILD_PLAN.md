@@ -3,7 +3,7 @@
 **Status:** Phases 0–7 shipped (September 2026). Remaining-hours formula, filter-rail workbench, column catalog, presets, `/backups`, Reports library vs Invoices, `/payroll` pay stubs, and this docs pass are in.  
 **Parent:** [PLATFORM_EXPANSION_BUILD_PLAN.md](./PLATFORM_EXPANSION_BUILD_PLAN.md)  
 **Related:** [PROJECT_BILLING_MODES_BUILD_PLAN.md](./PROJECT_BILLING_MODES_BUILD_PLAN.md), [PAYMENT_LINKS_BUILD_PLAN.md](./PAYMENT_LINKS_BUILD_PLAN.md)  
-**Fixture:** [Design System Update/reports_rebuild/askanddeliver-backup-2026-09-12.json](./Design%20System%20Update/reports_rebuild/askanddeliver-backup-2026-09-12.json)
+**Fixture (historical):** A Sep 2026 workspace JSON backup was used locally to investigate remaining-hours math; it is not kept in the repo. Findings are recorded in [Remaining hours investigation](#remaining-hours-investigation).
 
 This document reimagines **Reports** as a filter-first workbench with separate libraries for the documents that workbench produces. It also records a **remaining-hours discrepancy** found on Battle Sports **Systems Web Support (Retainer)**.
 
