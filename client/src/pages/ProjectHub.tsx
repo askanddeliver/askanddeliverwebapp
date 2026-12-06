@@ -5,6 +5,7 @@ import { AdminPanel } from '../components/admin/AdminPanel';
 import { ProjectHubHeader } from '../components/projects/ProjectHubHeader';
 import { ProjectTeamStrip } from '../components/projects/ProjectTeamStrip';
 import { ProjectBudgetPanel } from '../components/projects/ProjectBudgetPanel';
+import { ProjectInsightPins } from '../components/insights/ProjectInsightPins';
 import { ProjectEntriesSection } from '../components/projects/ProjectEntriesSection';
 import { ProjectTaskList } from '../components/projectTasks/ProjectTaskList';
 import ProjectMessagesPanel from '../components/projects/ProjectMessagesPanel';
@@ -548,6 +549,14 @@ function ProjectHub() {
                 onBurnPeriodChange={setBurnPeriod}
                 entries={entries}
               />
+            </AdminPanel>
+          </section>
+        )}
+
+        {isAdmin && project && (
+          <section id="insights" className="scroll-mt-24">
+            <AdminPanel title="Insights">
+              <ProjectInsightPins projectId={project._id} />
             </AdminPanel>
           </section>
         )}

@@ -7,6 +7,7 @@ import {
   ListTodo,
   MessageSquare,
   ScrollText,
+  Gauge,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ export function hubJumpSections(includeBudget: boolean): ProjectJumpSection[] {
   ];
   if (includeBudget) {
     sections.push({ id: 'budget', label: 'Budget', icon: Wallet });
+    sections.push({ id: 'insights', label: 'Insights', icon: Gauge });
   }
   sections.push(
     { id: 'requests', label: 'Requests', icon: Inbox },

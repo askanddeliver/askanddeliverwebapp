@@ -430,28 +430,52 @@ function Dashboard() {
         ...(isAdmin ? [{ label: 'Open leads', value: newLeads }] : []),
       ];
 
-  const pageSubtitle = isAdmin && adminSummary
-    ? [
-        new Date().toLocaleDateString(undefined, {
-          weekday: 'long',
-          month: 'long',
-          day: 'numeric',
-        }),
-        adminSummary.activeProjects > 0
-          ? `${adminSummary.activeProjects} active project${adminSummary.activeProjects === 1 ? '' : 's'}`
-          : null,
-        adminSummary.openTasks > 0
-          ? `${adminSummary.openTasks} open task${adminSummary.openTasks === 1 ? '' : 's'}`
-          : null,
-        adminSummary.unbilledWip.amount > 0
-          ? `${formatCurrency(adminSummary.unbilledWip.amount)} unbilled WIP`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : todaySeconds > 0
-      ? `${formatDurationHuman(todaySeconds)} tracked today · Use the timer or log entries below`
-      : "Let's get to work — start the timer or add time when you're done.";
+  const pageSubtitle = isAdmin && adminSummary ? (
+    <>
+      {new Date().toLocaleDateString(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+      })}
+      {adminSummary.activeProjects > 0 && (
+        <>
+          {' · '}
+          <Link
+            to="/reports/insights?period=all&module=open&bucket=active"
+            className="text-primary-700 hover:underline"
+          >
+            {adminSummary.activeProjects} active project
+            {adminSummary.activeProjects === 1 ? '' : 's'}
+          </Link>
+        </>
+      )}
+      {adminSummary.openTasks > 0 && (
+        <>
+          {' · '}
+          <Link
+            to="/reports/insights?period=all&module=open&bucket=tasks"
+            className="text-primary-700 hover:underline"
+          >
+            {adminSummary.openTasks} open task
+            {adminSummary.openTasks === 1 ? '' : 's'}
+          </Link>
+        </>
+      )}
+      {adminSummary.unbilledWip.amount > 0 && (
+        <>
+          {' · '}
+          <Link
+            to="/reports/insights?period=all&module=unbilled&bucket=headline"
+            className="text-primary-700 hover:underline"
+          >
+            {formatCurrency(adminSummary.unbilledWip.amount)} unbilled WIP
+          </Link>
+        </>
+      )}
+    </>
+  ) : todaySeconds > 0
+    ? `${formatDurationHuman(todaySeconds)} tracked today · Use the timer or log entries below`
+    : "Let's get to work — start the timer or add time when you're done.";
 
   return (
     <div className="w-full">

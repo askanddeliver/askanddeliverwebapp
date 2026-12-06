@@ -57,6 +57,7 @@ router.post(
       paymentPreference,
       taskDiscounts,
       isInternal,
+      excludeFromInsights,
       calendarColor,
     } = req.body;
 
@@ -74,6 +75,7 @@ router.post(
       paymentPreference: paymentPreference === 'ACH' ? 'ACH' : 'MAILED',
       taskDiscounts: taskDiscounts || {},
       isInternal: Boolean(isInternal),
+      excludeFromInsights: Boolean(excludeFromInsights),
       calendarColor:
         calendarColor != null && String(calendarColor).trim()
           ? String(calendarColor).trim()
@@ -125,6 +127,7 @@ router.put(
       paymentPreference,
       taskDiscounts,
       isInternal,
+      excludeFromInsights,
       calendarColor,
     } = req.body;
 
@@ -137,6 +140,9 @@ router.put(
     if (paymentPreference !== undefined) update.paymentPreference = paymentPreference === 'ACH' ? 'ACH' : 'MAILED';
     if (taskDiscounts !== undefined) update.taskDiscounts = taskDiscounts;
     if (isInternal !== undefined) update.isInternal = Boolean(isInternal);
+    if (excludeFromInsights !== undefined) {
+      update.excludeFromInsights = Boolean(excludeFromInsights);
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const mongoUpdate: Record<string, any> = { ...update };
     if (calendarColor !== undefined) {

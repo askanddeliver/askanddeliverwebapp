@@ -48,6 +48,7 @@ function Clients() {
     paymentPreference?: Client['paymentPreference'];
     taskDiscounts: Record<string, number>;
     isInternal?: boolean;
+    excludeFromInsights?: boolean;
     calendarColor?: string | null;
   }) => {
     try {

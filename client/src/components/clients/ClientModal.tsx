@@ -17,6 +17,7 @@ interface ClientModalProps {
     paymentPreference?: PaymentPreference;
     taskDiscounts: Record<string, number>;
     isInternal?: boolean;
+    excludeFromInsights?: boolean;
     calendarColor?: string | null;
   }) => void;
 }
@@ -38,6 +39,7 @@ export function ClientModal({
     {}
   );
   const [isInternal, setIsInternal] = useState(false);
+  const [excludeFromInsights, setExcludeFromInsights] = useState(false);
   const [calendarColor, setCalendarColor] = useState('');
 
   useEffect(() => {
@@ -50,6 +52,7 @@ export function ClientModal({
       setPaymentPreference(client.paymentPreference || 'MAILED');
       setTaskDiscounts(client.taskDiscounts || {});
       setIsInternal(Boolean(client.isInternal));
+      setExcludeFromInsights(Boolean(client.excludeFromInsights));
       setCalendarColor(client.calendarColor || '');
     } else {
       setName('');
@@ -60,6 +63,7 @@ export function ClientModal({
       setPaymentPreference('MAILED');
       setTaskDiscounts({});
       setIsInternal(false);
+      setExcludeFromInsights(false);
       setCalendarColor('');
     }
   }, [client, isOpen]);
@@ -78,6 +82,7 @@ export function ClientModal({
       paymentPreference,
       taskDiscounts,
       isInternal,
+      excludeFromInsights,
       calendarColor: cc ? cc : client ? null : undefined,
     });
   };
@@ -217,6 +222,20 @@ export function ClientModal({
             </label>
             <p className="text-xs text-gray-500">
               Hides this client from the default dashboard to-do and invoice candidates. Use Internal Workspace to manage these tasks.
+            </p>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={excludeFromInsights}
+                onChange={(e) => setExcludeFromInsights(e.target.checked)}
+                className="rounded border-gray-300"
+              />
+              <span className="text-sm font-medium text-gray-800">
+                Leave out of Insights
+              </span>
+            </label>
+            <p className="text-xs text-gray-500">
+              Omits this client and all of their projects from Insights benchmarks. Use for pitch or placeholder clients.
             </p>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">

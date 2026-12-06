@@ -29,6 +29,7 @@ import ProjectHub from './pages/ProjectHub';
 import TaskTypes from './pages/TaskTypes';
 import TimeEntries from './pages/TimeEntries';
 import Reports from './pages/Reports';
+import Insights from './pages/Insights';
 import SavedReports from './pages/SavedReports';
 import Payroll from './pages/Payroll';
 import Backups from './pages/Backups';
@@ -305,6 +306,18 @@ function App() {
             <ProtectedRoute>
               <AdminRoute>
                 <SavedReports />
+              </AdminRoute>
+            </ProtectedRoute>
+          </Layout>
+        }
+      />
+      <Route
+        path="/reports/insights"
+        element={
+          <Layout>
+            <ProtectedRoute>
+              <AdminRoute>
+                <Insights />
               </AdminRoute>
             </ProtectedRoute>
           </Layout>

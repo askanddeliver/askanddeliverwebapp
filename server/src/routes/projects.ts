@@ -459,6 +459,7 @@ router.post(
       fixedPriceInvoiceLabel,
       assignedMemberIds: rawAssignedMemberIds,
       taskRates: rawTaskRates,
+      excludeFromInsights,
     } = req.body;
 
     if (!title || !title.trim()) {
@@ -521,6 +522,7 @@ router.post(
           : undefined,
       ...(taskRates ? { taskRates } : {}),
       assignedMemberIds,
+      excludeFromInsights: Boolean(excludeFromInsights),
     });
 
     await project.populate('clientId');
@@ -565,6 +567,7 @@ router.put(
       fixedPriceInvoiceLabel,
       assignedMemberIds: rawAssignedMemberIds,
       taskRates: rawTaskRates,
+      excludeFromInsights,
     } = req.body;
 
     const existing = await Project.findOne({ _id: req.params.id, userId });
@@ -584,6 +587,9 @@ router.put(
     if (solution !== undefined) update.solution = solution?.trim();
     if (results !== undefined) update.results = Array.isArray(results) ? results : [];
     if (status !== undefined) update.status = status;
+    if (excludeFromInsights !== undefined) {
+      update.excludeFromInsights = Boolean(excludeFromInsights);
+    }
     if (budget !== undefined) update.budget = budget;
     if (clientId !== undefined) update.clientId = clientId;
 

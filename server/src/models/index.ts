@@ -41,6 +41,7 @@ export { PortfolioProject, IPortfolioProject } from './PortfolioProject';
 export { PortfolioPitch, IPortfolioPitch } from './PortfolioPitch';
 export { LineItem, ILineItem } from './LineItem';
 export { FilterPreset, IFilterPreset } from './FilterPreset';
+export { SavedInsight, ISavedInsight } from './SavedInsight';
 export type { FilterPresetKind, FilterPresetDatePreset } from './FilterPreset';
 export { Lead, ILead, ILeadNote } from './Lead';
 export {

@@ -23,6 +23,7 @@ import {
   Database,
   Library,
   Wallet,
+  Gauge,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useUserRole } from '../contexts/UserContext';
@@ -56,6 +57,7 @@ const navSections: NavSection[] = [
       { to: '/entries', label: 'Entries', icon: FileText },
       { to: '/time-blocks', label: 'Block Time', icon: CalendarClock, adminOnly: true },
       { to: '/reports', label: 'Reports', icon: BarChart3, adminOnly: true },
+      { to: '/reports/insights', label: 'Insights', icon: Gauge, adminOnly: true },
       { to: '/reports/saved', label: 'Saved reports', icon: Library, adminOnly: true },
       { to: '/invoices', label: 'Invoices', icon: Receipt, adminOnly: true },
       { to: '/payroll', label: 'Payroll', icon: Wallet, adminOnly: true },

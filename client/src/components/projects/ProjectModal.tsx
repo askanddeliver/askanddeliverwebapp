@@ -46,6 +46,8 @@ export interface ProjectModalSaveData {
   /** Absolute $/hr overrides; empty object clears all overrides */
   taskRates?: Record<string, number>;
   assignedMemberIds?: string[];
+  /** Pitch or placeholder project. Omitted from Insights benchmarks. */
+  excludeFromInsights?: boolean;
 }
 
 const defaultCategories = [
@@ -78,6 +80,7 @@ export function ProjectModal({
   const [results, setResults] = useState<string[]>([]);
   const [resultInput, setResultInput] = useState('');
   const [status, setStatus] = useState<ProjectStatus>('ACTIVE');
+  const [excludeFromInsights, setExcludeFromInsights] = useState(false);
   const [budget, setBudget] = useState('');
   const [billingMode, setBillingMode] = useState<ProjectBillingMode>('HOURLY');
   const [agreedAmount, setAgreedAmount] = useState('');
@@ -136,6 +139,7 @@ export function ProjectModal({
       setSolution(project.solution || '');
       setResults(project.results || []);
       setStatus(project.status);
+      setExcludeFromInsights(Boolean(project.excludeFromInsights));
       setBudget(project.budget?.toString() || '');
       setBillingMode(project.billingMode ?? 'HOURLY');
       setAgreedAmount(
@@ -182,6 +186,7 @@ export function ProjectModal({
       setSolution('');
       setResults([]);
       setStatus('ACTIVE');
+      setExcludeFromInsights(false);
       setBudget('');
       setBillingMode('HOURLY');
       setAgreedAmount('');
@@ -367,6 +372,7 @@ export function ProjectModal({
           : undefined,
       taskRates: buildTaskRatesPayload(),
       assignedMemberIds,
+      excludeFromInsights,
     });
   };
 
@@ -497,6 +503,23 @@ export function ProjectModal({
                     </div>
                   )}
                 </div>
+
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={excludeFromInsights}
+                    onChange={(e) => setExcludeFromInsights(e.target.checked)}
+                    className="mt-0.5 rounded border-gray-300"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-gray-800">
+                      Leave out of Insights
+                    </span>
+                    <span className="block text-xs text-gray-500">
+                      Use for pitch or placeholder work you track time on but do not want in benchmarks.
+                    </span>
+                  </span>
+                </label>
 
                 {teamMembers.length > 0 && (
                   <div>

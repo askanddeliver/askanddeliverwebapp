@@ -9,13 +9,11 @@ import { asyncHandler, createError } from '../middleware/errorHandler';
 import { Lead } from '../models';
 import {
   computeTimeTotals,
-  computeUnbilledWip,
-  computeProjectCounts,
-  computeOpenTaskCount,
   computeInvoiceSummary,
   computeLeadStats,
   computeCapacity,
 } from '../lib/dashboardAggregates';
+import { computeInsightSummary } from '../lib/insights';
 import { dashboardPeriodBoundsFromQuery } from '../utils/calculations';
 
 const router = Router();
@@ -32,18 +30,9 @@ router.get(
 
     const period = dashboardPeriodBoundsFromQuery(req.query as Record<string, unknown>);
 
-    const [
-      timeTotals,
-      unbilledWip,
-      projectCounts,
-      openTasks,
-      invoices,
-      leadStats,
-    ] = await Promise.all([
+    const [timeTotals, insights, invoices, leadStats] = await Promise.all([
       computeTimeTotals(workspaceOwnerId, undefined, period),
-      computeUnbilledWip(workspaceOwnerId),
-      computeProjectCounts(workspaceOwnerId),
-      computeOpenTaskCount(workspaceOwnerId),
+      computeInsightSummary(workspaceOwnerId),
       computeInvoiceSummary(workspaceOwnerId),
       computeLeadStats(workspaceOwnerId),
     ]);
@@ -67,11 +56,14 @@ router.get(
       weekSeconds: timeTotals.weekSeconds,
       lastWeekSeconds: timeTotals.lastWeekSeconds,
       weekTrendPercent,
-      activeProjects: projectCounts.ACTIVE,
-      pausedProjects: projectCounts.PAUSED,
-      openTasks,
+      activeProjects: insights.openWork.activeProjects,
+      pausedProjects: insights.openWork.pausedProjects,
+      openTasks: insights.openWork.openTasks,
       openLeads,
-      unbilledWip,
+      unbilledWip: {
+        amount: insights.unbilled.headline.amount,
+        entryCount: insights.unbilled.headline.entryCount,
+      },
       outstanding: {
         count: invoices.sentCount,
         total: invoices.sentTotal,

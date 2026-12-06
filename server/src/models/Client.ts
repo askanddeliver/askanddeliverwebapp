@@ -15,6 +15,8 @@ export interface IClient extends Document {
   paymentPreference?: PaymentPreference;
   /** Workspace owner / self-work client — excluded from default client todo and invoice candidates */
   isInternal?: boolean;
+  /** Pitch or placeholder client — omitted from Insights benchmarks, with every project */
+  excludeFromInsights?: boolean;
   /** Optional calendar color (hex). When unset, UI may hash from client id. */
   calendarColor?: string;
   /** When true, this client’s card floats above A–Z on the Projects list. */
@@ -51,6 +53,7 @@ const ClientSchema = new Schema<IClient>(
     address: { type: String, trim: true },
     paymentPreference: { type: String, enum: ['MAILED', 'ACH'], default: 'MAILED' },
     isInternal: { type: Boolean, default: false, index: true },
+    excludeFromInsights: { type: Boolean, default: false },
     calendarColor: { type: String, trim: true },
     pinned: { type: Boolean, default: false },
     taskDiscounts: {

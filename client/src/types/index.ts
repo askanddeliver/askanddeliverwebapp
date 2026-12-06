@@ -98,6 +98,8 @@ export interface Client {
   paymentPreference?: PaymentPreference;
   /** Self-work / internal workspace client */
   isInternal?: boolean;
+  /** Pitch or placeholder client. Omits this client and its projects from Insights. */
+  excludeFromInsights?: boolean;
   /** Hex color for Block Time (optional; UI may hash id when unset). Null clears on update. */
   calendarColor?: string | null;
   /** Workspace pin — floats this client’s card above A–Z on Projects. */
@@ -126,6 +128,8 @@ export interface Project {
   solution?: string;
   results?: string[];
   status: 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED';
+  /** Pitch or placeholder project. Omitted from Insights benchmarks. */
+  excludeFromInsights?: boolean;
   budget?: number;
   billingMode?: ProjectBillingMode;
   agreedAmount?: number;
@@ -374,6 +378,129 @@ export interface AdminDashboardSummary {
   unbilledWip: { amount: number; entryCount: number };
   outstanding: { count: number; total: number };
   invoiceAging: { oldestSentDays: number | null; sentCount: number };
+}
+
+export type InsightBucketId =
+  | 'never_invoiced'
+  | 'left_off_invoice'
+  | 'agreed_fee'
+  | 'on_open_invoice'
+  | 'link_lost';
+
+export interface InsightBucketSummary {
+  id: InsightBucketId;
+  label: string;
+  amount: number;
+  hours: number;
+  projectCount: number;
+  entryCount: number;
+  inHeadline: boolean;
+}
+
+export interface InsightRateSlice {
+  list: number;
+  billed: number;
+  earned: number;
+  hours: number;
+}
+
+export interface InsightSummary {
+  period: { start: string | null; end: string | null };
+  unbilled: {
+    headline: { amount: number; hours: number; projectCount: number; entryCount: number };
+    buckets: InsightBucketSummary[];
+    heldOut: { retainerHours: number; fixedPriceHours: number };
+  };
+  rates: {
+    list: number;
+    discount: number;
+    billed: number;
+    earned: number;
+    margin: number;
+    invoicedBilled: number;
+    openBilled: number;
+    hours: number;
+    mix: {
+      hourly: InsightRateSlice;
+      fixed: InsightRateSlice;
+      retainer: InsightRateSlice;
+      line: InsightRateSlice;
+    };
+  };
+  openWork: {
+    activeProjects: number;
+    openTasks: number;
+    pausedProjects: number;
+  };
+}
+
+export interface InsightDetailRow {
+  projectId: string | null;
+  projectTitle: string;
+  clientId: string;
+  clientName: string;
+  status: string | null;
+  hours: number;
+  list: number;
+  discount: number;
+  billed: number;
+  earned: number;
+  invoicedBilled: number;
+  openBilled: number;
+  bucket: InsightBucketId | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  invoiceStatus: string | null;
+  entryCount: number;
+  openTaskCount: number;
+  canRelink: boolean;
+  billing: string | null;
+}
+
+export interface InsightDetail {
+  module: 'unbilled' | 'rates' | 'open';
+  bucket: string | null;
+  rows: InsightDetailRow[];
+}
+
+export interface InsightRelinkResult {
+  invoiceId: string;
+  invoiceNumber: string;
+  entries: number;
+  lineItems: number;
+}
+
+export type InsightModuleId = 'unbilled' | 'rates' | 'open';
+export type InsightPresentation = 'figure' | 'comparison' | 'list';
+export type InsightPeriodPreset = 'year' | 'all' | 'custom';
+
+export interface SavedInsight {
+  _id: string;
+  name: string;
+  module: InsightModuleId;
+  bucket: string;
+  period: InsightPeriodPreset;
+  startDate: string;
+  endDate: string;
+  presentation: InsightPresentation;
+  clientIds: string[];
+  projectIds: string[];
+  pinnedProjectId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SavedInsightPayload {
+  name: string;
+  module: InsightModuleId;
+  bucket: string;
+  period: InsightPeriodPreset;
+  startDate: string;
+  endDate: string;
+  presentation: InsightPresentation;
+  clientIds: string[];
+  projectIds: string[];
+  pinnedProjectId?: string | null;
 }
 
 export interface DashboardPipelineLead {

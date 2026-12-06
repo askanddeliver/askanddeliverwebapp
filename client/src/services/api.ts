@@ -50,6 +50,11 @@ import type {
   AdminDashboardSummary,
   DashboardPipelineResponse,
   DashboardCapacityResponse,
+  InsightSummary,
+  InsightDetail,
+  InsightRelinkResult,
+  SavedInsight,
+  SavedInsightPayload,
   ProjectAsset,
   ProjectDocument,
   ProjectDocumentsResponse,
@@ -766,6 +771,34 @@ export const dashboardApi = {
   getPipeline: () => api.get<DashboardPipelineResponse>('/dashboard/pipeline'),
   getCapacity: (params?: Pick<DashboardPeriodParams, 'weekStart' | 'weekEnd'>) =>
     api.get<DashboardCapacityResponse>('/dashboard/capacity', { params }),
+};
+
+export const insightsApi = {
+  getSummary: (params?: {
+    start?: string;
+    end?: string;
+    clientIds?: string;
+    projectIds?: string;
+  }) => api.get<InsightSummary>('/insights', { params }),
+  getDetail: (params: {
+    module: 'unbilled' | 'rates' | 'open';
+    bucket?: string;
+    start?: string;
+    end?: string;
+    clientIds?: string;
+    projectIds?: string;
+  }) => api.get<InsightDetail>('/insights/detail', { params }),
+  relink: (invoiceId: string) =>
+    api.post<InsightRelinkResult>('/insights/relink', { invoiceId }),
+  listSaved: (projectId?: string) =>
+    api.get<SavedInsight[]>('/insights/saved', {
+      params: projectId ? { projectId } : undefined,
+    }),
+  createSaved: (data: SavedInsightPayload) =>
+    api.post<SavedInsight>('/insights/saved', data),
+  updateSaved: (id: string, data: SavedInsightPayload) =>
+    api.put<SavedInsight>(`/insights/saved/${id}`, data),
+  deleteSaved: (id: string) => api.delete(`/insights/saved/${id}`),
 };
 
 // Project messages (admin/member on Projects page)

@@ -18,6 +18,8 @@ export interface IProject extends Document {
   solution?: string;
   results: string[];
   status: 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'ARCHIVED';
+  /** Pitch or placeholder project — omitted from Insights benchmarks */
+  excludeFromInsights?: boolean;
   budget?: number;
   /** Defaults to HOURLY in schema; may be absent on legacy documents */
   billingMode?: ProjectBillingMode;
@@ -105,6 +107,7 @@ const ProjectSchema = new Schema<IProject>(
       enum: ['ACTIVE', 'PAUSED', 'COMPLETED', 'ARCHIVED'],
       default: 'ACTIVE',
     },
+    excludeFromInsights: { type: Boolean, default: false },
     budget: {
       type: Number,
       min: 0,

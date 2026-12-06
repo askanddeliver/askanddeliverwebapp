@@ -1,14 +1,10 @@
 import { Invoice, Lead, Project, ProjectTask, TimeBlock, TimeEntry, User } from '../models';
-import type { IClient } from '../models/Client';
-import type { IProject } from '../models/Project';
-import type { ITaskType } from '../models/TaskType';
 import {
-  calculateAmount,
   defaultDashboardPeriodBounds,
-  getEffectiveRate,
   type DashboardPeriodBounds,
 } from '../utils/calculations';
 import { expandTimeBlocksForRange } from './expandTimeBlocks';
+import { computeInsightSummary } from './insights';
 import { payableDocumentKindMatch } from '../utils/invoiceKinds';
 
 export async function computeTimeTotals(
@@ -51,40 +47,10 @@ export async function computeTimeTotals(
 }
 
 export async function computeUnbilledWip(workspaceOwnerId: string) {
-  const paidInvoiceIds = await Invoice.find({
-    userId: workspaceOwnerId,
-    status: 'PAID',
-  }).distinct('_id');
-
-  const projectIds = await Project.find({ userId: workspaceOwnerId }).distinct('_id');
-
-  const entries = await TimeEntry.find({
-    projectId: { $in: projectIds },
-    isRunning: false,
-    invoiceId: { $nin: paidInvoiceIds },
-  })
-    .populate({ path: 'projectId', populate: { path: 'clientId' } })
-    .populate('taskTypeId')
-    .lean();
-
-  let amount = 0;
-  let billableEntryCount = 0;
-  for (const entry of entries) {
-    const taskType = entry.taskTypeId as unknown as ITaskType | null;
-    if (!taskType) continue;
-    if (taskType.isInternal === true) continue;
-    const project = entry.projectId as unknown as IProject & { clientId?: IClient };
-    const client = project?.clientId;
-    amount += calculateAmount(
-      entry.duration || 0,
-      getEffectiveRate(taskType, client, project)
-    );
-    billableEntryCount += 1;
-  }
-
+  const summary = await computeInsightSummary(workspaceOwnerId);
   return {
-    amount: Math.round(amount * 100) / 100,
-    entryCount: billableEntryCount,
+    amount: summary.unbilled.headline.amount,
+    entryCount: summary.unbilled.headline.entryCount,
   };
 }
 
