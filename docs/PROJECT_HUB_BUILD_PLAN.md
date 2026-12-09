@@ -1,12 +1,54 @@
 # Project Hub — Unified Project Detail View
 
-**Status:** v1 shipped (PH-1–5) · follow-ons: files, unread, pins, task requests, message Notify picker  
+**Status:** v1 shipped (PH-1–5) · **v2 tabbed hub is the current page layout** (see below)
 **Parent:** [PLATFORM_EXPANSION_BUILD_PLAN.md](./PLATFORM_EXPANSION_BUILD_PLAN.md)  
 **Related:** [CLIENT_PORTAL_DASHBOARD_BUILD_PLAN.md](./CLIENT_PORTAL_DASHBOARD_BUILD_PLAN.md) · [PROJECT_BILLING_MODES_BUILD_PLAN.md](./PROJECT_BILLING_MODES_BUILD_PLAN.md) · [RESEND_NOTIFICATIONS_BUILD_PLAN.md](./RESEND_NOTIFICATIONS_BUILD_PLAN.md) · [PROJECT_COMMUNICATION_AND_ASSETS.md](./PROJECT_COMMUNICATION_AND_ASSETS.md) · [ONBOARDING_UX_EXPANSIONS_BUILD_PLAN.md](./ONBOARDING_UX_EXPANSIONS_BUILD_PLAN.md)
 
 This document defines a **dedicated project detail page** for **admin and member** roles — a single screen where everything about one project is visible in isolation: brief, tasks, time entries, budget (admin), messages, team, and project metadata.
 
 The **client** equivalent already exists at `/portal/projects/:id` (see [CLIENT_PORTAL_DASHBOARD_BUILD_PLAN.md](./CLIENT_PORTAL_DASHBOARD_BUILD_PLAN.md)).
+
+---
+
+## Hub v2 — tabbed project screen (current)
+
+The v1 single scroll is replaced by four tabs on `/projects/:id` and `/member/projects/:id`. The same sections and components stay; only the grouping changes. Chat and files stay one click away on every tab.
+
+| Tab | Who | Contents |
+|-----|-----|----------|
+| **Dashboard** | Admin and member | Open tasks, timer, recent time entries |
+| **Details** | Admin and member | Team, Brief |
+| **Insights** | Admin only | Budget & billing, Insights. Hidden for members; `#budget` / `#insights` fall back to Dashboard |
+| **Workspace** | Admin and member | Client requests, Tasks, Time, Files, Documents |
+
+**Quick tray** (sticky with the tab bar, overlays the page):
+
+- **Messages** — full thread. `#messages` opens the tray and does not change the current tab. A cold load with only `#messages` opens Dashboard with the tray open. Unread badge uses `project.unreadMessageCount`.
+- **Files** — same library as Workspace. `#files` still opens the Workspace files section (the full library). The tray is the shortcut from any tab.
+
+**Hash map** (existing list, email, and report links keep working):
+
+| Hash | Result |
+|------|--------|
+| *(none)*, `#dashboard` | Dashboard |
+| `#details`, `#team`, `#brief` | Details, then scroll to the section when it has an anchor |
+| `#insights`, `#budget` | Insights (members: Dashboard) |
+| `#workspace`, `#requests`, `#tasks`, `#entries`, `#files`, `#documents` | Workspace, then scroll |
+| `#messages` | Open the messages tray. Tab comes from `?tab=` when present, otherwise Dashboard |
+
+Shareable tab while the tray is open: `?tab=workspace#messages`.
+
+In-tab jump chips (Team/Brief, Budget/Insights, Requests/Tasks/Time/Files/Documents) still scroll within the active tab.
+
+### v2 check
+
+- [ ] Admin: four tabs; member: no Insights tab and no budget figures
+- [ ] Dashboard play on an open task starts the timer flow; recent entries continue or edit
+- [ ] `#tasks`, `#entries`, `#team`, `#budget` open the right tab and scroll
+- [ ] `#messages` and the project-list unread badge open the chat tray
+- [ ] Message-from-task opens the tray with the task chip
+- [ ] Files tray and Workspace files both upload and list
+- [ ] Tray stays available after switching tabs until it is closed
 
 ---
 
@@ -68,7 +110,7 @@ The Projects **list page remains** for browse/filter/archive; cards are **slim s
 ## Target State
 
 1. **List → Hub navigation** — Click project title or **Open project** → hub.
-2. **Single scrollable page** with anchored sections (`#team` `#brief` `#budget` `#tasks` `#entries` `#messages`). Not tabs.
+2. **Tabbed page** (Hub v2) — Dashboard, Details, Insights, Workspace. Section hashes still deep-link. The v1 single scroll is retired.
 3. **Reuse existing components** — `ProjectTaskList`, `ProjectMessagesPanel`, `SanitizedBrief`, `EntryList` subset, budget burn widget.
 4. **Role-aware financials** — Budget, rates, and dollar amounts **admin only**; members see hours and tasks without billing totals.
 5. **Billing-mode aware budget panel** — HOURLY burn bar, FIXED_PRICE agreed fee summary, HOUR_RETAINER utilization (align with [PROJECT_BILLING_MODES_BUILD_PLAN.md](./PROJECT_BILLING_MODES_BUILD_PLAN.md)).
@@ -296,7 +338,7 @@ Existing middleware on routes enforces this — hub is primarily a **composition
 | Reports invoice line | `/projects/:id#entries` |
 | Client portal (admin view) | Admin opens same project at `/projects/:id` — not portal route |
 
-Use URL hash for scroll-to-section. Sticky **Jump to** chips on the hub (`ProjectJumpNav`) cover Team, Brief, Budget (admin), Requests, Tasks, Time, Files, Documents, Messages.
+Use URL hash for tab + section (Hub v2). In-tab chips (`ProjectJumpNav`) cover the sections inside Details, Insights, and Workspace. Messages open the tray (`#messages`), not a page section.
 
 ---
 

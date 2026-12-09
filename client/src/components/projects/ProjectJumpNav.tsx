@@ -1,52 +1,5 @@
-import type { LucideIcon } from 'lucide-react';
-import {
-  Clock,
-  FileText,
-  FolderOpen,
-  Inbox,
-  ListTodo,
-  MessageSquare,
-  ScrollText,
-  Gauge,
-  Users,
-  Wallet,
-} from 'lucide-react';
 import { Link } from 'react-router-dom';
-
-export interface ProjectJumpSection {
-  id: string;
-  label: string;
-  icon: LucideIcon;
-}
-
-export const PORTAL_JUMP_SECTIONS: ProjectJumpSection[] = [
-  { id: 'brief', label: 'Brief', icon: FileText },
-  { id: 'tasks', label: 'Tasks', icon: ListTodo },
-  { id: 'requests', label: 'Requests', icon: Inbox },
-  { id: 'files', label: 'Files', icon: FolderOpen },
-  { id: 'documents', label: 'Documents', icon: ScrollText },
-  { id: 'messages', label: 'Messages', icon: MessageSquare },
-];
-
-export function hubJumpSections(includeBudget: boolean): ProjectJumpSection[] {
-  const sections: ProjectJumpSection[] = [
-    { id: 'team', label: 'Team', icon: Users },
-    { id: 'brief', label: 'Brief', icon: FileText },
-  ];
-  if (includeBudget) {
-    sections.push({ id: 'budget', label: 'Budget', icon: Wallet });
-    sections.push({ id: 'insights', label: 'Insights', icon: Gauge });
-  }
-  sections.push(
-    { id: 'requests', label: 'Requests', icon: Inbox },
-    { id: 'tasks', label: 'Tasks', icon: ListTodo },
-    { id: 'entries', label: 'Time', icon: Clock },
-    { id: 'files', label: 'Files', icon: FolderOpen },
-    { id: 'documents', label: 'Documents', icon: ScrollText },
-    { id: 'messages', label: 'Messages', icon: MessageSquare }
-  );
-  return sections;
-}
+import type { ProjectJumpSection } from './projectHubNav';
 
 interface ProjectJumpNavProps {
   sections: ProjectJumpSection[];
@@ -54,6 +7,8 @@ interface ProjectJumpNavProps {
   hrefPrefix?: string;
   /** Hash-only links that scroll the current page. */
   inPage?: boolean;
+  /** When set, the parent owns the hash change (tab routing). */
+  onSelect?: (id: string) => void;
   tone?: 'portal' | 'admin';
   className?: string;
 }
@@ -66,6 +21,7 @@ function ProjectJumpNav({
   sections,
   hrefPrefix,
   inPage = false,
+  onSelect,
   tone = 'portal',
   className = '',
 }: ProjectJumpNavProps) {
@@ -95,6 +51,10 @@ function ProjectJumpNav({
           className={classNameChip}
           onClick={(e) => {
             e.preventDefault();
+            if (onSelect) {
+              onSelect(section.id);
+              return;
+            }
             scrollToSection(section.id);
             window.history.replaceState(
               null,

@@ -1,7 +1,7 @@
 interface UnreadCountBadgeProps {
   count?: number;
-  /** Admin/member cards vs portal cards */
-  tone?: 'admin' | 'portal';
+  /** Admin/member cards vs portal cards. `inverse` sits on a primary button. */
+  tone?: 'admin' | 'portal' | 'inverse';
   className?: string;
 }
 
@@ -19,7 +19,11 @@ function UnreadCountBadge({
   if (!label) return null;
 
   const color =
-    tone === 'portal' ? 'bg-brand-sage text-white' : 'bg-primary-600 text-white';
+    tone === 'portal'
+      ? 'bg-brand-sage text-white'
+      : tone === 'inverse'
+        ? 'bg-white text-primary-700'
+        : 'bg-primary-600 text-white';
 
   return (
     <span

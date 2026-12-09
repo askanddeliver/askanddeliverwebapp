@@ -1,4 +1,5 @@
-import ProjectJumpNav, { PORTAL_JUMP_SECTIONS } from '../projects/ProjectJumpNav';
+import ProjectJumpNav from '../projects/ProjectJumpNav';
+import { PORTAL_JUMP_SECTIONS } from '../projects/projectHubNav';
 
 interface PortalProjectJumpLinksProps {
   projectId: string;

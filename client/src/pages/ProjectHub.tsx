@@ -3,6 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useUserRole } from '../contexts/UserContext';
 import { AdminPanel } from '../components/admin/AdminPanel';
 import { ProjectHubHeader } from '../components/projects/ProjectHubHeader';
+import { ProjectHubTabs } from '../components/projects/ProjectHubTabs';
+import { ProjectDashboard } from '../components/projects/ProjectDashboard';
+import { ProjectQuickTray } from '../components/projects/ProjectQuickTray';
 import { ProjectTeamStrip } from '../components/projects/ProjectTeamStrip';
 import { ProjectBudgetPanel } from '../components/projects/ProjectBudgetPanel';
 import { ProjectInsightPins } from '../components/insights/ProjectInsightPins';
@@ -12,7 +15,17 @@ import ProjectMessagesPanel from '../components/projects/ProjectMessagesPanel';
 import ProjectAssetsPanel from '../components/projects/ProjectAssetsPanel';
 import ProjectDocumentsPanel from '../components/projects/ProjectDocumentsPanel';
 import ProjectTaskSuggestionsPanel from '../components/projects/ProjectTaskSuggestionsPanel';
-import ProjectJumpNav, { hubJumpSections } from '../components/projects/ProjectJumpNav';
+import ProjectJumpNav from '../components/projects/ProjectJumpNav';
+import {
+  detailJumpSections,
+  HUB_SCROLL_IDS,
+  hubSearch,
+  insightJumpSections,
+  resolveHubTab,
+  workspaceJumpSections,
+  type ProjectHubTab,
+  type ProjectTray,
+} from '../components/projects/projectHubNav';
 import { ProjectModal, type ProjectModalSaveData } from '../components/projects/ProjectModal';
 import { EntryModal, type EntryModalSaveData, type EntryModalStartData } from '../components/entries/EntryModal';
 import { StartTaskTimerModal } from '../components/timer/StartTaskTimerModal';
@@ -77,6 +90,13 @@ function ProjectHub() {
   );
   const [startTask, setStartTask] = useState<ProjectTask | null>(null);
   const [members, setMembers] = useState<User[]>([]);
+  const [tab, setTab] = useState<ProjectHubTab>(() =>
+    resolveHubTab(window.location.hash, window.location.search, isAdmin)
+  );
+  const [tray, setTray] = useState<ProjectTray>(() =>
+    window.location.hash.replace(/^#/, '') === 'messages' ? 'messages' : null
+  );
+  const [activeHash, setActiveHash] = useState(() => window.location.hash);
 
   const loadProject = useCallback(async () => {
     if (!id) return;
@@ -151,14 +171,20 @@ function ProjectHub() {
   }, [id, isAdmin, loadProject, loadTasks, loadEntries]);
 
   useEffect(() => {
-    if (loading || !project) return;
-    const hash = location.hash.replace('#', '');
-    if (!hash) return;
-    const timer = window.setTimeout(() => {
-      document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth' });
-    }, 80);
-    return () => window.clearTimeout(timer);
-  }, [loading, project, location.hash]);
+    setActiveHash(location.hash);
+  }, [location.hash]);
+
+  useEffect(() => {
+    const onHashChange = () => setActiveHash(window.location.hash);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    const hash = activeHash.replace(/^#/, '');
+    if (hash === 'messages') setTray('messages');
+    setTab(resolveHubTab(activeHash, location.search, isAdmin));
+  }, [activeHash, location.search, isAdmin]);
 
   useEffect(() => {
     if (!id || !isAdmin || !project) return;
@@ -199,13 +225,20 @@ function ProjectHub() {
 
   useEffect(() => {
     if (loading || notFound) return;
-    const hash = location.hash.replace('#', '');
-    if (!hash) return;
+    const hash = activeHash.replace(/^#/, '');
+    if (!HUB_SCROLL_IDS.has(hash)) return;
     const timer = window.setTimeout(() => {
       document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
     return () => window.clearTimeout(timer);
-  }, [loading, notFound, location.hash]);
+  }, [loading, notFound, activeHash, tab]);
+
+  useEffect(() => {
+    if (tray !== 'messages') return;
+    setProject((prev) =>
+      prev && (prev.unreadMessageCount ?? 0) > 0 ? { ...prev, unreadMessageCount: 0 } : prev
+    );
+  }, [tray]);
 
   const handleSaveProject = async (data: ProjectModalSaveData) => {
     if (!id) return;
@@ -436,6 +469,50 @@ function ProjectHub() {
     }
   };
 
+  const goTo = useCallback(
+    (nextTab: ProjectHubTab, hash: string) => {
+      setTab(nextTab);
+      navigate(
+        { search: hubSearch(location.search, nextTab), hash: `#${hash}` },
+        { replace: true }
+      );
+    },
+    [location.search, navigate]
+  );
+
+  const selectTab = useCallback(
+    (next: ProjectHubTab) => {
+      goTo(next, next);
+    },
+    [goTo]
+  );
+
+  const selectSection = useCallback(
+    (id: string) => {
+      const next = resolveHubTab(`#${id}`, location.search, isAdmin);
+      setTray(null);
+      goTo(next, id);
+    },
+    [goTo, isAdmin, location.search]
+  );
+
+  const toggleTray = useCallback(
+    (which: 'messages' | 'files') => {
+      const next = tray === which ? null : which;
+      setTray(next);
+      const hash = location.hash.replace(/^#/, '');
+      if (next === 'messages') {
+        navigate(
+          { search: hubSearch(location.search, tab), hash: '#messages' },
+          { replace: true }
+        );
+      } else if (hash === 'messages') {
+        navigate({ search: hubSearch(location.search, tab), hash: `#${tab}` }, { replace: true });
+      }
+    },
+    [location.hash, location.search, navigate, tab, tray]
+  );
+
   const handleMessageFromTask = (task: ProjectTask) => {
     setComposeFromTask({
       projectTaskId: task._id,
@@ -443,11 +520,12 @@ function ProjectHub() {
       taskClientVisible: Boolean(task.clientVisible),
       assigneeAuth0Id: task.assigneeAuth0Id,
     });
-    document.getElementById('messages')?.scrollIntoView({ behavior: 'smooth' });
+    setTray('messages');
+    navigate({ search: hubSearch(location.search, tab), hash: '#messages' }, { replace: true });
   };
 
-  const openEdit = (tab: 'basic' | 'brief' = 'basic') => {
-    setModalTab(tab);
+  const openEdit = (tabName: 'basic' | 'brief' = 'basic') => {
+    setModalTab(tabName);
     setModalOpen(true);
   };
 
@@ -471,7 +549,7 @@ function ProjectHub() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[960px]">
+    <div className="mx-auto w-full max-w-[1100px]">
       <ProjectHubHeader
         project={project}
         listPath={listPath}
@@ -489,170 +567,245 @@ function ProjectHub() {
         </div>
       )}
 
-      <div
-        className="sticky top-0 z-20 mb-4 rounded-xl border bg-[var(--admin-surface)]/95 px-3 py-3 shadow-sm backdrop-blur"
-        style={{ borderColor: 'var(--admin-border)' }}
-      >
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--admin-text-3)]">
-          Jump to
-        </p>
-        <ProjectJumpNav
-          sections={hubJumpSections(isAdmin)}
-          inPage
-          tone="admin"
-        />
+      <div className="sticky top-0 z-20 mb-4">
+        <div
+          className="relative rounded-xl border bg-[var(--admin-surface)]/95 shadow-sm backdrop-blur"
+          style={{ borderColor: 'var(--admin-border)' }}
+        >
+          <div className="flex flex-wrap items-stretch justify-between gap-x-2 pl-2">
+            <ProjectHubTabs active={tab} includeInsights={isAdmin} onSelect={selectTab} />
+            <ProjectQuickTray
+              tray={tray}
+              unreadCount={project.unreadMessageCount}
+              onToggle={toggleTray}
+              onClose={() => {
+                if (tray) toggleTray(tray);
+              }}
+            >
+              {tray === 'messages' && (
+                <ProjectMessagesPanel
+                  projectId={project._id}
+                  projectTitle={project.title}
+                  memberMode={!isAdmin}
+                  defaultExpanded
+                  hideToggle
+                  composeFromTask={composeFromTask}
+                  onClearComposeFromTask={() => setComposeFromTask(null)}
+                  mentionableMembers={project.mentionableMembers || project.assignedMembers || []}
+                  currentUserAuth0Id={user?.auth0Id}
+                />
+              )}
+              {tray === 'files' && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => selectSection('files')}
+                      className="link text-sm"
+                    >
+                      Open in workspace
+                    </button>
+                  </div>
+                  <ProjectAssetsPanel projectId={project._id} variant="team" />
+                </div>
+              )}
+            </ProjectQuickTray>
+          </div>
+        </div>
       </div>
 
-      <div className="space-y-4">
-        <section id="team" className="scroll-mt-24">
-          <AdminPanel
-            title="Team"
-            headerActions={
-              isAdmin ? (
-                <button type="button" onClick={() => openEdit('basic')} className="link text-sm">
-                  Edit
-                </button>
-              ) : undefined
-            }
-          >
-            <ProjectTeamStrip
-              members={project.assignedMembers || []}
-              canEdit={isAdmin}
-              onEditAssignments={() => openEdit('basic')}
-            />
-          </AdminPanel>
-        </section>
-
-        <section id="brief" className="scroll-mt-24">
-          <AdminPanel
-            title="Brief"
-            headerActions={
-              isAdmin ? (
-                <button type="button" onClick={() => openEdit('brief')} className="link text-sm">
-                  Edit brief
-                </button>
-              ) : undefined
-            }
-          >
-            <SanitizedBrief html={project.brief} fallback={project.description} />
-          </AdminPanel>
-        </section>
-
-        {isAdmin && (
-          <section id="budget" className="scroll-mt-24">
-            <AdminPanel title="Budget & billing">
-              <ProjectBudgetPanel
-                project={project}
-                budgetBurn={budgetBurn}
-                budgetBurnPeriodLabel={budgetBurnPeriodLabel}
-                burnPeriod={burnPeriod}
-                onBurnPeriodChange={setBurnPeriod}
-                entries={entries}
-              />
-            </AdminPanel>
-          </section>
+      <div
+        role="tabpanel"
+        id={`project-panel-${tab}`}
+        aria-labelledby={`project-tab-${tab}`}
+        className="space-y-4"
+      >
+        {tab === 'dashboard' && (
+          <ProjectDashboard
+            project={project}
+            tasks={tasks}
+            entries={entries}
+            taskTypes={taskTypes}
+            activeTimer={activeTimer}
+            entriesLoading={entriesLoading}
+            showAmount={isAdmin}
+            showRate={isAdmin}
+            onPlayTask={(task) => setStartTask(task)}
+            onOpenTasks={() => selectSection('tasks')}
+            onOpenTime={() => selectSection('entries')}
+            onStart={(projectId, taskTypeId, projectTaskId, description) => {
+              void handleStart(projectId, taskTypeId, projectTaskId, description);
+            }}
+            onStop={handleStop}
+            onAddEntry={() => {
+              setEditingEntry(null);
+              setEntryModalOpen(true);
+            }}
+            onEditEntry={(entry) => {
+              setEditingEntry(entry);
+              setEntryModalOpen(true);
+            }}
+            onDeleteEntry={handleDeleteEntry}
+            onContinueEntry={handleContinueEntry}
+          />
         )}
 
-        {isAdmin && project && (
-          <section id="insights" className="scroll-mt-24">
-            <AdminPanel title="Insights">
-              <ProjectInsightPins projectId={project._id} />
-            </AdminPanel>
-          </section>
+        {tab === 'details' && (
+          <>
+            <ProjectJumpNav
+              sections={detailJumpSections()}
+              inPage
+              onSelect={selectSection}
+              tone="admin"
+            />
+            <section id="team" className="scroll-mt-20">
+              <AdminPanel
+                title="Team"
+                headerActions={
+                  isAdmin ? (
+                    <button type="button" onClick={() => openEdit('basic')} className="link text-sm">
+                      Edit
+                    </button>
+                  ) : undefined
+                }
+              >
+                <ProjectTeamStrip
+                  members={project.assignedMembers || []}
+                  canEdit={isAdmin}
+                  onEditAssignments={() => openEdit('basic')}
+                />
+              </AdminPanel>
+            </section>
+
+            <section id="brief" className="scroll-mt-20">
+              <AdminPanel
+                title="Brief"
+                headerActions={
+                  isAdmin ? (
+                    <button type="button" onClick={() => openEdit('brief')} className="link text-sm">
+                      Edit brief
+                    </button>
+                  ) : undefined
+                }
+              >
+                <SanitizedBrief html={project.brief} fallback={project.description} />
+              </AdminPanel>
+            </section>
+          </>
         )}
 
-        <section id="requests" className="scroll-mt-24">
-          <AdminPanel title="Client requests">
-            <ProjectTaskSuggestionsPanel
-              projectId={project._id}
-              canReview={isAdmin}
-              onTaskCreated={loadTasks}
+        {tab === 'insights' && isAdmin && (
+          <>
+            <ProjectJumpNav
+              sections={insightJumpSections()}
+              inPage
+              onSelect={selectSection}
+              tone="admin"
             />
-          </AdminPanel>
-        </section>
+            <section id="budget" className="scroll-mt-20">
+              <AdminPanel title="Budget & billing">
+                <ProjectBudgetPanel
+                  project={project}
+                  budgetBurn={budgetBurn}
+                  budgetBurnPeriodLabel={budgetBurnPeriodLabel}
+                  burnPeriod={burnPeriod}
+                  onBurnPeriodChange={setBurnPeriod}
+                  entries={entries}
+                />
+              </AdminPanel>
+            </section>
+            <section id="insights" className="scroll-mt-20">
+              <AdminPanel title="Insights">
+                <ProjectInsightPins projectId={project._id} />
+              </AdminPanel>
+            </section>
+          </>
+        )}
 
-        <section id="tasks" className="scroll-mt-24">
-          <AdminPanel title="Tasks">
-            <ProjectTaskList
-              tasks={tasks}
-              projectId={project._id}
-              projectTitle={project.title}
-              onCreateTask={handleCreateTask}
-              onUpdateTask={handleUpdateTask}
-              onToggleStatus={handleToggleTaskStatus}
-              onDeleteTask={handleDeleteTask}
-              onMessageFromTask={handleMessageFromTask}
-              canEdit
-              canDelete={isAdmin}
-              canReorder={isAdmin}
-              onReorderTasks={handleReorderTasks}
-              memberMode={!isAdmin}
-              embedded
-              onPlayTask={(task) => setStartTask(task)}
-              isTimerRunning={Boolean(activeTimer?.isRunning)}
-              hasTaskTypes={taskTypes.length > 0}
+        {tab === 'workspace' && (
+          <>
+            <ProjectJumpNav
+              sections={workspaceJumpSections()}
+              inPage
+              onSelect={selectSection}
+              tone="admin"
             />
-          </AdminPanel>
-        </section>
+            <section id="requests" className="scroll-mt-20">
+              <AdminPanel title="Client requests">
+                <ProjectTaskSuggestionsPanel
+                  projectId={project._id}
+                  canReview={isAdmin}
+                  onTaskCreated={loadTasks}
+                />
+              </AdminPanel>
+            </section>
 
-        <section id="entries" className="scroll-mt-24">
-          <AdminPanel title="Time entries">
-            <ProjectEntriesSection
-              project={project}
-              entries={entries}
-              taskTypes={taskTypes}
-              projectTasks={tasks}
-              activeTimer={activeTimer}
-              showAmount={isAdmin}
-              showRate={isAdmin}
-              loading={entriesLoading}
-              onStart={(projectId, taskTypeId, projectTaskId, description) => {
-                void handleStart(projectId, taskTypeId, projectTaskId, description);
-              }}
-              onStop={handleStop}
-              onAddEntry={() => {
-                setEditingEntry(null);
-                setEntryModalOpen(true);
-              }}
-              onEdit={(entry) => {
-                setEditingEntry(entry);
-                setEntryModalOpen(true);
-              }}
-              onDelete={handleDeleteEntry}
-              onContinue={handleContinueEntry}
-            />
-          </AdminPanel>
-        </section>
+            <section id="tasks" className="scroll-mt-20">
+              <AdminPanel title="Tasks">
+                <ProjectTaskList
+                  tasks={tasks}
+                  projectId={project._id}
+                  projectTitle={project.title}
+                  onCreateTask={handleCreateTask}
+                  onUpdateTask={handleUpdateTask}
+                  onToggleStatus={handleToggleTaskStatus}
+                  onDeleteTask={handleDeleteTask}
+                  onMessageFromTask={handleMessageFromTask}
+                  canEdit
+                  canDelete={isAdmin}
+                  canReorder={isAdmin}
+                  onReorderTasks={handleReorderTasks}
+                  memberMode={!isAdmin}
+                  embedded
+                  onPlayTask={(task) => setStartTask(task)}
+                  isTimerRunning={Boolean(activeTimer?.isRunning)}
+                  hasTaskTypes={taskTypes.length > 0}
+                />
+              </AdminPanel>
+            </section>
 
-        <section id="files" className="scroll-mt-24">
-          <AdminPanel title="Files">
-            <ProjectAssetsPanel projectId={project._id} variant="team" />
-          </AdminPanel>
-        </section>
+            <section id="entries" className="scroll-mt-20">
+              <AdminPanel title="Time entries">
+                <ProjectEntriesSection
+                  project={project}
+                  entries={entries}
+                  taskTypes={taskTypes}
+                  projectTasks={tasks}
+                  activeTimer={activeTimer}
+                  showAmount={isAdmin}
+                  showRate={isAdmin}
+                  loading={entriesLoading}
+                  onStart={(projectId, taskTypeId, projectTaskId, description) => {
+                    void handleStart(projectId, taskTypeId, projectTaskId, description);
+                  }}
+                  onStop={handleStop}
+                  onAddEntry={() => {
+                    setEditingEntry(null);
+                    setEntryModalOpen(true);
+                  }}
+                  onEdit={(entry) => {
+                    setEditingEntry(entry);
+                    setEntryModalOpen(true);
+                  }}
+                  onDelete={handleDeleteEntry}
+                  onContinue={handleContinueEntry}
+                />
+              </AdminPanel>
+            </section>
 
-        <section id="documents" className="scroll-mt-24">
-          <AdminPanel title="Documents">
-            <ProjectDocumentsPanel projectId={project._id} variant="team" />
-          </AdminPanel>
-        </section>
+            <section id="files" className="scroll-mt-20">
+              <AdminPanel title="Files">
+                <ProjectAssetsPanel projectId={project._id} variant="team" />
+              </AdminPanel>
+            </section>
 
-        <section id="messages" className="scroll-mt-24">
-          <AdminPanel title="Messages" padded={false}>
-            <div className="p-4">
-              <ProjectMessagesPanel
-                projectId={project._id}
-                projectTitle={project.title}
-                memberMode={!isAdmin}
-                defaultExpanded
-                hideToggle
-                composeFromTask={composeFromTask}
-                onClearComposeFromTask={() => setComposeFromTask(null)}
-                mentionableMembers={project.mentionableMembers || project.assignedMembers || []}
-                currentUserAuth0Id={user?.auth0Id}
-              />
-            </div>
-          </AdminPanel>
-        </section>
+            <section id="documents" className="scroll-mt-20">
+              <AdminPanel title="Documents">
+                <ProjectDocumentsPanel projectId={project._id} variant="team" />
+              </AdminPanel>
+            </section>
+          </>
+        )}
       </div>
 
       {isAdmin && (
