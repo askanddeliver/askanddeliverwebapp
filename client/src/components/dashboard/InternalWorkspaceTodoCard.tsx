@@ -14,6 +14,8 @@ interface InternalWorkspaceTodoCardProps {
   onToggleStatus?: (id: string, status: string) => void | Promise<void>;
   canReorder?: boolean;
   onReorderTasks?: (projectId: string, openTaskIds: string[]) => void | Promise<void>;
+  isTaskOnTodo?: (taskId: string) => boolean;
+  onToggleTaskTodo?: (task: ProjectTask) => void;
 }
 
 export function InternalWorkspaceTodoCard({
@@ -25,6 +27,8 @@ export function InternalWorkspaceTodoCard({
   onToggleStatus,
   canReorder = false,
   onReorderTasks,
+  isTaskOnTodo,
+  onToggleTaskTodo,
 }: InternalWorkspaceTodoCardProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -83,6 +87,8 @@ export function InternalWorkspaceTodoCard({
             onToggleStatus={onToggleStatus}
             canReorder={canReorder}
             onReorderTasks={onReorderTasks}
+            isTaskOnTodo={isTaskOnTodo}
+            onToggleTaskTodo={onToggleTaskTodo}
             hideOuterCard
             title="Internal to-do"
           />

@@ -8,6 +8,8 @@ import type {
   ProjectCounts,
   TaskType,
   ProjectTask,
+  TodoItem,
+  TodoListResponse,
   TimeEntry,
   ExpandedTimeBlock,
   LineItem,
@@ -272,6 +274,14 @@ export const projectTasksApi = {
   reorder: (projectId: string, taskIds: string[]) =>
     api.put<ProjectTask[]>('/project-tasks/reorder', { projectId, taskIds }),
   delete: (id: string) => api.delete(`/project-tasks/${id}`),
+};
+
+export const todoApi = {
+  getAll: () => api.get<TodoListResponse>('/todo'),
+  add: (data: { kind: 'PROJECT'; projectId: string } | { kind: 'TASK'; projectTaskId: string }) =>
+    api.post<TodoItem>('/todo', data),
+  remove: (id: string) => api.delete(`/todo/${id}`),
+  reorder: (ids: string[]) => api.put<TodoListResponse>('/todo/reorder', { ids }),
 };
 
 // Time Entries

@@ -16,6 +16,8 @@ interface ProjectListProps {
   onDelete: (id: string) => void;
   onArchive: (id: string) => void;
   onPinClient?: (clientId: string, pinned: boolean) => void;
+  isProjectOnTodo?: (projectId: string) => boolean;
+  onToggleProjectTodo?: (projectId: string) => void;
 }
 
 export function ProjectList({
@@ -30,6 +32,8 @@ export function ProjectList({
   onDelete,
   onArchive,
   onPinClient,
+  isProjectOnTodo,
+  onToggleProjectTodo,
 }: ProjectListProps) {
   if (projects.length === 0) {
     return (
@@ -60,6 +64,8 @@ export function ProjectList({
           onDelete={onDelete}
           onArchive={onArchive}
           onPinClient={onPinClient}
+          isProjectOnTodo={isProjectOnTodo}
+          onToggleProjectTodo={onToggleProjectTodo}
         />
       ))}
     </div>

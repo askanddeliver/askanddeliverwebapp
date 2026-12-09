@@ -20,6 +20,7 @@ import { sortProjectTasksByOrder } from '../../utils/projectTasks';
 import type { ClientProjectGroup } from '../../utils/projectClient';
 import { clientOwnerName, clientPrimaryName } from '../../utils/clientDisplay';
 import UnreadCountBadge from './UnreadCountBadge';
+import { TodoToggle } from '../dashboard/TodoToggle';
 
 const projectStatusStyles: Record<string, string> = {
   ACTIVE: 'bg-green-50 text-green-700 border-green-200',
@@ -46,6 +47,8 @@ interface ClientProjectsCardProps {
   onDelete: (id: string) => void;
   onArchive: (id: string) => void;
   onPinClient?: (clientId: string, pinned: boolean) => void;
+  isProjectOnTodo?: (projectId: string) => boolean;
+  onToggleProjectTodo?: (projectId: string) => void;
 }
 
 export function ClientProjectsCard({
@@ -60,6 +63,8 @@ export function ClientProjectsCard({
   onDelete,
   onArchive,
   onPinClient,
+  isProjectOnTodo,
+  onToggleProjectTodo,
 }: ClientProjectsCardProps) {
   const projectCount = group.projects.length;
   const isPinned = group.pinned === true;
@@ -153,8 +158,15 @@ export function ClientProjectsCard({
                       <span className="truncate">{project.title}</span>
                       <UnreadCountBadge count={project.unreadMessageCount} />
                     </Link>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {project.status === 'ACTIVE' && onToggleProjectTodo && (
+                        <TodoToggle
+                          pressed={Boolean(isProjectOnTodo?.(project._id))}
+                          onToggle={() => onToggleProjectTodo(project._id)}
+                        />
+                      )}
                     {canEdit && (
-                      <div className="flex shrink-0 items-center gap-0.5">
+                      <>
                         {project.status === 'COMPLETED' && (
                           <button
                             type="button"
@@ -197,8 +209,9 @@ export function ClientProjectsCard({
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
-                      </div>
+                      </>
                     )}
+                    </div>
                   </div>
 
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">

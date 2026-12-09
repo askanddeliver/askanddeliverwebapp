@@ -201,6 +201,31 @@ export interface TaskType {
 }
 
 // Project Task types
+export type TodoItemKind = 'PROJECT' | 'TASK';
+
+export interface TodoItem {
+  _id: string;
+  kind: TodoItemKind;
+  order: number;
+  project: {
+    _id: string;
+    title: string;
+    status: 'ACTIVE';
+    clientName: string;
+    isInternal: boolean;
+  };
+  task?: {
+    _id: string;
+    title: string;
+    status: 'TODO' | 'IN_PROGRESS';
+  };
+}
+
+export interface TodoListResponse {
+  items: TodoItem[];
+  hiddenCount: number;
+}
+
 export interface ProjectTask {
   _id: string;
   projectId: string | Project;

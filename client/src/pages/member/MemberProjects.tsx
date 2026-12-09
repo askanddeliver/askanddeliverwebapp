@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { memberApi, projectTasksApi } from '../../services/api';
+import { useTodoPins } from '../../components/dashboard/useTodoPins';
 import { ProjectList } from '../../components/projects/ProjectList';
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
 import type { Project, ProjectTask } from '../../types';
@@ -9,12 +10,10 @@ function MemberProjects() {
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const todo = useTodoPins();
+  const loadTodo = todo.load;
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const [projectsRes, tasksRes] = await Promise.all([
@@ -30,7 +29,17 @@ function MemberProjects() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    void loadTodo().catch((err) => {
+      console.error('Failed to load to-do:', err);
+    });
+  }, [loadTodo]);
 
   if (loading) {
     return (
@@ -47,9 +56,9 @@ function MemberProjects() {
         subtitle="Grouped by client — open a project to track time and tasks."
       />
 
-      {error && (
+      {(error || todo.actionError) && (
         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">
-          {error}
+          {error || todo.actionError}
         </div>
       )}
 
@@ -62,6 +71,8 @@ function MemberProjects() {
         onEdit={() => {}}
         onDelete={() => {}}
         onArchive={() => {}}
+        isProjectOnTodo={todo.isProjectPinned}
+        onToggleProjectTodo={(projectId) => void todo.toggleProject(projectId)}
       />
     </div>
   );

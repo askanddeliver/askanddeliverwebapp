@@ -10,7 +10,8 @@ const STORAGE_KEY_PREFIX = 'aad_last_task_type_project_';
 interface StartTaskTimerModalProps {
   isOpen: boolean;
   project: Project | null;
-  projectTask: ProjectTask | null;
+  /** Omit when starting time against the project itself. */
+  projectTask: Pick<ProjectTask, '_id' | 'title'> | null;
   taskTypes: TaskType[];
   showRate?: boolean;
   isTimerRunning: boolean;
@@ -18,7 +19,7 @@ interface StartTaskTimerModalProps {
   onStart: (
     projectId: string,
     taskTypeId: string,
-    projectTaskId: string,
+    projectTaskId?: string,
     description?: string
   ) => void | Promise<void>;
 }
@@ -48,7 +49,7 @@ export function StartTaskTimerModal({
     setDescription('');
   }, [isOpen, project, projectTask, taskTypes]);
 
-  if (!isOpen || !project || !projectTask) return null;
+  if (!isOpen || !project) return null;
 
   const clientLabel =
     typeof project.clientId === 'object' ? clientPrimaryName(project.clientId) : null;
@@ -56,7 +57,12 @@ export function StartTaskTimerModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTypeId || isTimerRunning) return;
-    await onStart(project._id, taskTypeId, projectTask._id, description.trim() || undefined);
+    await onStart(
+      project._id,
+      taskTypeId,
+      projectTask?._id,
+      description.trim() || undefined
+    );
     try {
       localStorage.setItem(`${STORAGE_KEY_PREFIX}${project._id}`, taskTypeId);
     } catch {
@@ -90,7 +96,9 @@ export function StartTaskTimerModal({
               <span className="font-medium text-gray-700">Project:</span>{' '}
               {project.title}
             </p>
-            <p className="text-gray-900 font-medium pt-1">{projectTask.title}</p>
+            {projectTask && (
+              <p className="text-gray-900 font-medium pt-1">{projectTask.title}</p>
+            )}
           </div>
 
           {taskTypes.length === 0 ? (

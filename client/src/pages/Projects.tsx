@@ -4,6 +4,7 @@ import { useUserRole } from '../contexts/UserContext';
 import { ProjectList } from '../components/projects/ProjectList';
 import { ProjectModal, type ProjectModalSaveData } from '../components/projects/ProjectModal';
 import { projectsApi, clientsApi, projectTasksApi } from '../services/api';
+import { useTodoPins } from '../components/dashboard/useTodoPins';
 import type { Project, Client, ProjectStatus, ProjectCounts, ProjectBudgetBurn, ProjectTask } from '../types';
 import { getBurnDateRange, type BurnPeriod } from '../utils/projectBilling';
 import { clientOptionLabel, compareClientDisplay } from '../utils/clientDisplay';
@@ -41,6 +42,8 @@ function Projects() {
   >({});
   const [budgetBurnPeriodLabel, setBudgetBurnPeriodLabel] = useState('');
   const [burnPeriod, setBurnPeriod] = useState<BurnPeriod>('all');
+  const todo = useTodoPins();
+  const loadTodo = todo.load;
 
   // Filters
   const [activeTab, setActiveTab] = useState<StatusTab>('ACTIVE');
@@ -87,6 +90,12 @@ function Projects() {
   useEffect(() => {
     loadSupportData();
   }, [loadSupportData]);
+
+  useEffect(() => {
+    void loadTodo().catch((err) => {
+      console.error('Failed to load to-do:', err);
+    });
+  }, [loadTodo]);
 
   useEffect(() => {
     loadProjects();
@@ -235,9 +244,9 @@ function Projects() {
         </div>
       )}
 
-      {error && (
+      {(error || todo.actionError) && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6 flex items-center justify-between">
-          <span>{error}</span>
+          <span>{error || todo.actionError}</span>
           <button onClick={() => setError(null)}>
             <X className="w-4 h-4" />
           </button>
@@ -392,6 +401,8 @@ function Projects() {
           onDelete={handleDelete}
           onArchive={handleArchive}
           onPinClient={isAdmin ? handlePinClient : undefined}
+          isProjectOnTodo={todo.isProjectPinned}
+          onToggleProjectTodo={(projectId) => void todo.toggleProject(projectId)}
         />
       )}
 

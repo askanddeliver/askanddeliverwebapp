@@ -29,6 +29,7 @@ import {
 import { ProjectModal, type ProjectModalSaveData } from '../components/projects/ProjectModal';
 import { EntryModal, type EntryModalSaveData, type EntryModalStartData } from '../components/entries/EntryModal';
 import { StartTaskTimerModal } from '../components/timer/StartTaskTimerModal';
+import { useTodoPins } from '../components/dashboard/useTodoPins';
 import SanitizedBrief from '../components/portal/SanitizedBrief';
 import {
   clientsApi,
@@ -97,6 +98,14 @@ function ProjectHub() {
     window.location.hash.replace(/^#/, '') === 'messages' ? 'messages' : null
   );
   const [activeHash, setActiveHash] = useState(() => window.location.hash);
+  const todo = useTodoPins();
+  const loadTodo = todo.load;
+
+  useEffect(() => {
+    void loadTodo().catch((err) => {
+      console.error('Failed to load to-do:', err);
+    });
+  }, [loadTodo]);
 
   const loadProject = useCallback(async () => {
     if (!id) return;
@@ -368,7 +377,7 @@ function ProjectHub() {
   const handleStartFromTask = async (
     projectId: string,
     taskTypeId: string,
-    projectTaskId: string,
+    projectTaskId?: string,
     description?: string
   ) => {
     const task = startTask;
@@ -559,11 +568,15 @@ function ProjectHub() {
         onEdit={() => openEdit('basic')}
         onArchive={() => void handleArchive()}
         onDelete={() => void handleDelete()}
+        todoPressed={todo.isProjectPinned(project._id)}
+        onToggleTodo={
+          project.status === 'ACTIVE' ? () => void todo.toggleProject(project._id) : undefined
+        }
       />
 
-      {error && (
+      {(error || todo.actionError) && (
         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">
-          {error}
+          {error || todo.actionError}
         </div>
       )}
 
@@ -756,6 +769,8 @@ function ProjectHub() {
                   canReorder={isAdmin}
                   onReorderTasks={handleReorderTasks}
                   memberMode={!isAdmin}
+                  isTaskOnTodo={todo.isTaskPinned}
+                  onToggleTaskTodo={(task) => void todo.toggleTask(task._id)}
                   embedded
                   onPlayTask={(task) => setStartTask(task)}
                   isTimerRunning={Boolean(activeTimer?.isRunning)}

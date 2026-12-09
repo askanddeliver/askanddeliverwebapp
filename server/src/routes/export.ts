@@ -16,6 +16,7 @@ import {
   User,
   Invoice,
   FilterPreset,
+  TodoItem,
 } from '../models';
 import {
   parseDateStart,
@@ -266,7 +267,7 @@ router.post(
 
     const projectIds = await Project.find({ userId: workspaceOwnerId }).distinct('_id');
 
-    const [clients, projects, taskTypes, entries, lineItems, projectTasks, invoices, filterPresets, users] =
+    const [clients, projects, taskTypes, entries, lineItems, projectTasks, invoices, filterPresets, users, todoItems] =
       await Promise.all([
         Client.find({ userId: workspaceOwnerId }).lean(),
         Project.find({ userId: workspaceOwnerId }).lean(),
@@ -281,6 +282,7 @@ router.post(
         })
           .select(USER_BACKUP_FIELDS)
           .lean(),
+        TodoItem.find({ workspaceOwnerId }).sort({ userId: 1, order: 1 }).lean(),
       ]);
 
     const backup = {
@@ -297,6 +299,7 @@ router.post(
       invoices,
       filterPresets,
       users,
+      todoItems,
     };
 
     const filename = backupFilename();

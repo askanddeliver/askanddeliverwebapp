@@ -3,6 +3,7 @@ import { ArrowLeft, Archive, Pencil, Trash2 } from 'lucide-react';
 import type { Client, Project } from '../../types';
 import { projectBillingSummary } from '../../utils/projectBilling';
 import { clientOptionLabel } from '../../utils/clientDisplay';
+import { TodoToggle } from '../dashboard/TodoToggle';
 
 const statusStyles: Record<string, string> = {
   ACTIVE: 'bg-green-50 text-green-700 border-green-200',
@@ -20,6 +21,8 @@ interface ProjectHubHeaderProps {
   onEdit: () => void;
   onArchive: () => void;
   onDelete: () => void;
+  todoPressed?: boolean;
+  onToggleTodo?: () => void;
 }
 
 export function ProjectHubHeader({
@@ -31,6 +34,8 @@ export function ProjectHubHeader({
   onEdit,
   onArchive,
   onDelete,
+  todoPressed = false,
+  onToggleTodo,
 }: ProjectHubHeaderProps) {
   const client =
     typeof project.clientId === 'object' ? (project.clientId as Client) : null;
@@ -70,8 +75,13 @@ export function ProjectHubHeader({
           </div>
         </div>
 
-        {canEdit && (
+        {(canEdit || (project.status === 'ACTIVE' && onToggleTodo)) && (
           <div className="flex shrink-0 items-center gap-1">
+            {project.status === 'ACTIVE' && onToggleTodo && (
+              <TodoToggle pressed={todoPressed} onToggle={onToggleTodo} />
+            )}
+            {canEdit && (
+              <>
             {project.status === 'COMPLETED' && (
               <button
                 type="button"
@@ -98,6 +108,8 @@ export function ProjectHubHeader({
             >
               <Trash2 className="h-4 w-4" />
             </button>
+              </>
+            )}
           </div>
         )}
       </div>

@@ -203,7 +203,7 @@ The application uses a workspace-based multi-tenancy model where all data is sco
 └─────────────────────────────────────────┘
 ```
 
-**Pattern A — Direct userId scoping**: `userId = extractUserId(req)`. Admin-only data where members have no access. Entity's `userId` matches the authenticated user's Auth0 sub.
+**Pattern A — Direct userId scoping**: `userId = extractUserId(req)`. Admin-only data where members have no access. Entity's `userId` matches the authenticated user's Auth0 sub. `TodoItem` uses the same key for a different reason: one personal to-do per admin or member. `workspaceOwnerId` on that row proves the pinned project belongs to the workspace. Lists are not shared, and client portal users do not get one. Full workspace backup includes `todoItems`. Preset-scoped backups omit them.
 
 **Pattern B — Workspace scoping**: `userId = await getWorkspaceOwnerId(req)`. Shared data that both admin and members can read. Used for Projects, TaskTypes, ProjectTasks, ProjectTaskSuggestions, TimeEntries, Reports, Export, **Leads**, Dashboard aggregates, ProjectMessages, ProjectAssets, ProjectDocuments, ProjectFolderGrants.
 
@@ -441,6 +441,7 @@ projectsApi.getAll(params), .getCounts(), .getByClient(clientId), .getBudgetBurn
 taskTypesApi.getAll(), .seedDefaults(), ...
 timeEntriesApi.getAll(params), .getActive(), .start(data), .stop(), .continue(id), ...
 projectTasksApi.getAll(projectId), .reorder(projectId, taskIds), .updateStatus(id, status), ...
+todoApi.getAll(), .add(data), .remove(id), .reorder(ids)
 reportsApi.generateInvoice(params), .getSummary(params)
 invoicesApi.getAll(params), .getOne(id), .getStats(), .getNextNumber(), .getPaymentLinkConfig(),
   .createPaymentLink(id), .create(data), .update(id, data), .updateStatus(id, status), .delete(id)
@@ -689,7 +690,7 @@ askanddeliver.com (Vercel)  ──HTTPS──>  Railway (server)
 
 ## File Index
 
-### Server Routes (25 + webhook)
+### Server Routes (27 + webhook)
 
 | File | Mount | Auth Pattern |
 |------|-------|-------------|
@@ -700,6 +701,7 @@ askanddeliver.com (Vercel)  ──HTTPS──>  Railway (server)
 | `routes/taskTypes.ts` | `/api/task-types` | checkJwt; requireAdmin on writes |
 | `routes/timeEntries.ts` | `/api/time-entries` | checkJwt (admin may set `userId`; start/continue = caller) |
 | `routes/projectTasks.ts` | `/api/project-tasks` | checkJwt + requireMemberOrAdmin (client JWTs 403) |
+| `routes/todo.ts` | `/api/todo` | checkJwt + requireMemberOrAdmin. Per-user to-do pins |
 | `routes/timeBlocks.ts` | `/api/time-blocks` | checkJwt |
 | `routes/reports.ts` | `/api/reports` | checkJwt + requireAdmin |
 | `routes/invoices.ts` | `/api/invoices` | checkJwt + requireAdmin |
@@ -721,7 +723,7 @@ askanddeliver.com (Vercel)  ──HTTPS──>  Railway (server)
 | `routes/projectTaskSuggestions.ts` | `/api/projects/:projectId/task-suggestions` | checkJwt + requireMemberOrAdmin; requireAdmin on approve/decline |
 | `routes/webhooks.ts` | `/api/webhooks/stripe` | Stripe signature (no JWT; raw body) |
 
-### Server Models (20 active)
+### Server Models (21 active)
 
 | File | Collection | Key Indexes |
 |------|-----------|-------------|
@@ -733,6 +735,7 @@ askanddeliver.com (Vercel)  ──HTTPS──>  Railway (server)
 | `models/Invoice.ts` | invoices | `{ userId, status }`, `{ userId, createdAt }`, `{ userId, documentKind }`, `{ userId, invoiceNumber }` (unique) |
 | `models/Proposal.ts` | proposals | `{ userId, status }`, `{ userId, proposalNumber }` |
 | `models/ProjectTask.ts` | projecttasks | `{ projectId, order }`, `userId` |
+| `models/TodoItem.ts` | todoitems | `{ userId, order }`, unique `{ userId, projectId, projectTaskId }` |
 | `models/ProjectTaskSuggestion.ts` | projecttasksuggestions | `{ projectId, status }`, `userId` |
 | `models/ProjectMessage.ts` | projectmessages | `{ projectId, createdAt }` |
 | `models/ProjectAsset.ts` | projectassets | `{ projectId, createdAt }`, `userId` |
@@ -765,7 +768,7 @@ askanddeliver.com (Vercel)  ──HTTPS──>  Railway (server)
 | About | `/about` | Public | About page |
 | Contact | `/contact` | Public | Dynamic intake form (or legacy static) |
 | IntakeConfig | `/intake-config` | Admin | Intake form builder |
-| MemberDashboard | `/member` | Member/Admin | Member hub with timer |
+| MemberDashboard | `/member` | Member/Admin | Member hub: Today (timer, personal to-do, recent entries) and Open work |
 | MemberProjects | `/member/projects` | Member/Admin | Assigned projects |
 | MemberEntries | `/member/entries` | Member/Admin | Own time entries; start/continue timer |
 | MemberProfile | `/member/profile` | Member/Admin | Disciplines, availability, bio |
@@ -773,7 +776,7 @@ askanddeliver.com (Vercel)  ──HTTPS──>  Railway (server)
 | PortalProjects | `/portal/projects` | Client | Client project list |
 | PortalProjectDetail | `/portal/projects/:id` | Client | Brief, tasks, messages |
 | InvoicePaid | `/invoices/paid` | Public | Post–Stripe-checkout confirmation |
-| Dashboard | `/dashboard` | Admin | Command center: timer, pipeline, capacity, todos (admin can reorder open tasks); recent entries start/continue |
+| Dashboard | `/dashboard` | Admin | Today (timer, personal to-do, recent entries), Open work (full open-task list), Operations (pipeline, capacity) |
 | TimeEntries | `/entries` | Auth | Entry list with filters, CRUD, Assigned (admin), start/continue timer |
 | Projects | `/projects` | Auth | Project list with status tabs, tasks, rich-text briefs |
 | Profile | `/profile` | Auth | User profile management |
@@ -781,7 +784,7 @@ askanddeliver.com (Vercel)  ──HTTPS──>  Railway (server)
 | TaskTypes | `/task-types` | Admin | Task type CRUD + seeding |
 | Reports | `/reports` | Admin | Filter-rail workbench, billing preview, column catalog, named presets, CSV/PDF, create invoices, save data/retainer/pay-stub |
 | Saved reports | `/reports/saved` | Admin | Library of RETAINER_REPORT / DATA_REPORT / BUDGET_REPORT; unfiled retainer-hours banner |
-| Backups | `/backups` | Admin | Full workspace JSON + preset-scoped related-graph downloads |
+| Backups | `/backups` | Admin | Full workspace JSON (includes `todoItems`) + preset-scoped related-graph downloads |
 | Invoices | `/invoices` | Admin | Payable INVOICE list, status, payment links, detail |
 | Payroll | `/payroll` | Admin | Pay stubs (earned rates × hours; no client rates) |
 | Proposals | `/proposals` | Admin | Proposal list, editor, preview, finalize |

@@ -31,6 +31,7 @@ import {
 import type { Project, ProjectTask } from '../../types';
 import { sortProjectTasksByOrder, taskProjectId } from '../../utils/projectTasks';
 import { clientPrimaryName } from '../../utils/clientDisplay';
+import { TodoToggle } from './TodoToggle';
 
 interface DashboardTaskListProps {
   projects: Project[];
@@ -51,6 +52,8 @@ interface DashboardTaskListProps {
   projectsLink?: string;
   /** Base path for per-project hub links */
   projectHubBase?: string;
+  isTaskOnTodo?: (taskId: string) => boolean;
+  onToggleTaskTodo?: (task: ProjectTask) => void;
 }
 
 const statusIcons: Record<string, React.ReactNode> = {
@@ -158,6 +161,8 @@ function TaskRowBody({
   dragHandle,
   onPlay,
   onCycleStatus,
+  onTodo,
+  todoPressed,
 }: {
   task: ProjectTask;
   project: Project;
@@ -167,6 +172,8 @@ function TaskRowBody({
   dragHandle?: React.ReactNode;
   onPlay: (project: Project, task: ProjectTask) => void;
   onCycleStatus?: (task: ProjectTask) => void;
+  onTodo?: (task: ProjectTask) => void;
+  todoPressed?: boolean;
 }) {
   const playDisabled = isTimerRunning || !hasTaskTypes;
   return (
@@ -194,6 +201,9 @@ function TaskRowBody({
           </span>
         </div>
       </div>
+      {onTodo && (
+        <TodoToggle pressed={Boolean(todoPressed)} onToggle={() => onTodo(task)} />
+      )}
       <button
         type="button"
         title={
@@ -222,6 +232,8 @@ function SortableDashboardTaskRow(
     statusBusy: boolean;
     onPlay: (project: Project, task: ProjectTask) => void;
     onCycleStatus?: (task: ProjectTask) => void;
+    onTodo?: (task: ProjectTask) => void;
+    todoPressed?: boolean;
   }
 ) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -268,6 +280,8 @@ function OpenTaskRows({
   onPlay,
   onCycleStatus,
   onReorderTasks,
+  onTodo,
+  isTaskOnTodo,
 }: {
   project: Project;
   tasks: ProjectTask[];
@@ -278,6 +292,8 @@ function OpenTaskRows({
   onPlay: (project: Project, task: ProjectTask) => void;
   onCycleStatus?: (task: ProjectTask) => void;
   onReorderTasks?: (projectId: string, openTaskIds: string[]) => void | Promise<void>;
+  onTodo?: (task: ProjectTask) => void;
+  isTaskOnTodo?: (taskId: string) => boolean;
 }) {
   const [items, setItems] = useState(tasks);
 
@@ -326,6 +342,8 @@ function OpenTaskRows({
               statusBusy={busyTaskId === task._id}
               onPlay={onPlay}
               onCycleStatus={onCycleStatus}
+              onTodo={onTodo}
+              todoPressed={isTaskOnTodo?.(task._id)}
             />
           </li>
         ))}
@@ -347,6 +365,8 @@ function OpenTaskRows({
               statusBusy={busyTaskId === task._id}
               onPlay={onPlay}
               onCycleStatus={onCycleStatus}
+              onTodo={onTodo}
+              todoPressed={isTaskOnTodo?.(task._id)}
             />
           ))}
         </ul>
@@ -368,6 +388,8 @@ export function DashboardTaskList({
   title = 'To-do',
   projectsLink = '/projects',
   projectHubBase = '/projects',
+  isTaskOnTodo,
+  onToggleTaskTodo,
 }: DashboardTaskListProps) {
   const groups = useMemo(
     () => buildGroups(projects, projectTasks),
@@ -518,6 +540,8 @@ export function DashboardTaskList({
                           onPlay={onPlay}
                           onCycleStatus={onToggleStatus ? handleCycleStatus : undefined}
                           onReorderTasks={onReorderTasks}
+                          onTodo={onToggleTaskTodo}
+                          isTaskOnTodo={isTaskOnTodo}
                         />
                       </>
                     )}

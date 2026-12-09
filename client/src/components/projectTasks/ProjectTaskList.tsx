@@ -35,6 +35,7 @@ import { ProjectTaskModal } from './ProjectTaskModal';
 import { usersApi } from '../../services/api';
 import { sortProjectTasksByOrder } from '../../utils/projectTasks';
 import { useUserRole } from '../../contexts/UserContext';
+import { TodoToggle } from '../dashboard/TodoToggle';
 
 interface ProjectTaskListProps {
   tasks: ProjectTask[];
@@ -65,6 +66,8 @@ interface ProjectTaskListProps {
   onPlayTask?: (task: ProjectTask) => void;
   isTimerRunning?: boolean;
   hasTaskTypes?: boolean;
+  isTaskOnTodo?: (taskId: string) => boolean;
+  onToggleTaskTodo?: (task: ProjectTask) => void;
 }
 
 const statusIcons: Record<string, React.ReactNode> = {
@@ -174,6 +177,8 @@ function SortableTaskRow({
   onPlay,
   playDisabled,
   playTitle,
+  onTodo,
+  todoPressed,
 }: {
   task: ProjectTask;
   canToggleStatus: boolean;
@@ -187,6 +192,8 @@ function SortableTaskRow({
   onPlay?: (task: ProjectTask) => void;
   playDisabled?: boolean;
   playTitle?: string;
+  onTodo?: (task: ProjectTask) => void;
+  todoPressed?: boolean;
 }) {
   const {
     attributes,
@@ -255,6 +262,10 @@ function SortableTaskRow({
         )}
       </div>
 
+      {onTodo && task.status !== 'COMPLETED' && (
+        <TodoToggle pressed={Boolean(todoPressed)} onToggle={() => onTodo(task)} />
+      )}
+
       {onPlay && (
         <StartTaskButton
           task={task}
@@ -288,6 +299,8 @@ function StaticTaskRow({
   onPlay,
   playDisabled,
   playTitle,
+  onTodo,
+  todoPressed,
 }: {
   task: ProjectTask;
   canToggleStatus: boolean;
@@ -300,6 +313,8 @@ function StaticTaskRow({
   onPlay?: (task: ProjectTask) => void;
   playDisabled?: boolean;
   playTitle?: string;
+  onTodo?: (task: ProjectTask) => void;
+  todoPressed?: boolean;
 }) {
   return (
     <div
@@ -340,6 +355,10 @@ function StaticTaskRow({
         )}
       </div>
 
+      {onTodo && task.status !== 'COMPLETED' && (
+        <TodoToggle pressed={Boolean(todoPressed)} onToggle={() => onTodo(task)} />
+      )}
+
       {onPlay && (
         <StartTaskButton
           task={task}
@@ -379,6 +398,8 @@ export function ProjectTaskList({
   onPlayTask,
   isTimerRunning = false,
   hasTaskTypes = true,
+  isTaskOnTodo,
+  onToggleTaskTodo,
 }: ProjectTaskListProps) {
   const { user } = useUserRole();
   const memberAuth0Id = user?.auth0Id;
@@ -504,6 +525,8 @@ export function ProjectTaskList({
               onPlay={onPlayTask}
               playDisabled={playDisabled}
               playTitle={playTitle}
+              onTodo={onToggleTaskTodo}
+              todoPressed={isTaskOnTodo?.(task._id)}
             />
           ))}
         </div>
@@ -525,6 +548,8 @@ export function ProjectTaskList({
           onPlay={onPlayTask}
           playDisabled={playDisabled}
           playTitle={playTitle}
+          onTodo={onToggleTaskTodo}
+          todoPressed={isTaskOnTodo?.(task._id)}
         />
       ))}
     </div>

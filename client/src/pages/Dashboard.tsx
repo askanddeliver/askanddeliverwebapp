@@ -7,6 +7,10 @@ import { TimerControls } from '../components/timer/TimerControls';
 import { QuickEntry } from '../components/timer/QuickEntry';
 import { StartTaskTimerModal } from '../components/timer/StartTaskTimerModal';
 import { DashboardTaskList } from '../components/dashboard/DashboardTaskList';
+import { TodoPanel } from '../components/dashboard/TodoPanel';
+import { DashboardTabs } from '../components/dashboard/DashboardTabs';
+import { useDashboardTab } from '../components/dashboard/dashboardTab';
+import { useTodoPins } from '../components/dashboard/useTodoPins';
 import { InternalWorkspaceTodoCard } from '../components/dashboard/InternalWorkspaceTodoCard';
 import LeadPipelineSnippet from '../components/dashboard/LeadPipelineSnippet';
 import CapacityWidget from '../components/dashboard/CapacityWidget';
@@ -20,12 +24,10 @@ import {
   projectsApi,
   taskTypesApi,
   projectTasksApi,
-  leadsApi,
   dashboardApi,
   usersApi,
 } from '../services/api';
 import { formatDurationHuman, formatCurrency, getDashboardPeriodParams } from '../utils/calculations';
-import { taskIdsAfterOpenReorder } from '../utils/projectTasks';
 import {
   assignableWorkspaceUsers,
   isOwnTimeEntry,
@@ -42,6 +44,7 @@ import type {
   DashboardPipelineLead,
   DashboardCapacityResponse,
   User,
+  TodoItem,
 } from '../types';
 
 function Dashboard() {
@@ -64,37 +67,61 @@ function Dashboard() {
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [startTaskContext, setStartTaskContext] = useState<{
     project: Project;
-    task: ProjectTask;
+    task: ProjectTask | null;
   } | null>(null);
+  const todo = useTodoPins();
   const [members, setMembers] = useState<User[]>([]);
+  const [operationsLoading, setOperationsLoading] = useState(false);
+  const [operationsLoaded, setOperationsLoaded] = useState(false);
+  const { tab, selectTab } = useDashboardTab(isAdmin);
 
   useEffect(() => {
     loadData();
   }, [isAdmin]);
 
+  useEffect(() => {
+    if (!isAdmin || tab !== 'operations' || operationsLoaded) return;
+    let cancelled = false;
+    const period = getDashboardPeriodParams();
+    setOperationsLoading(true);
+    Promise.all([
+      dashboardApi.getPipeline().catch(() => ({ data: null })),
+      dashboardApi
+        .getCapacity({ weekStart: period.weekStart, weekEnd: period.weekEnd })
+        .catch(() => ({ data: null })),
+    ])
+      .then(([pipelineRes, capacityRes]) => {
+        if (cancelled) return;
+        setPipelineRecent(pipelineRes.data?.recent || []);
+        if (pipelineRes.data?.stats) setLeadStats(pipelineRes.data.stats);
+        setCapacity(capacityRes.data);
+        setOperationsLoaded(true);
+      })
+      .finally(() => {
+        if (!cancelled) setOperationsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, tab, operationsLoaded]);
+
   const loadData = async () => {
     try {
       setLoading(true);
       const period = getDashboardPeriodParams();
-      const [timerRes, entriesRes, projectsRes, taskTypesRes, leadStatsRes, summaryRes, pipelineRes, capacityRes, usersRes] =
+      const [timerRes, entriesRes, projectsRes, taskTypesRes, summaryRes, usersRes] =
         await Promise.all([
         timeEntriesApi.getActive(),
         timeEntriesApi.getAll(),
         projectsApi.getAll(),
         taskTypesApi.getAll(),
-        leadsApi.getStats().catch(() => ({ data: null })),
         isAdmin
           ? dashboardApi.getAdminSummary(period).catch(() => ({ data: null }))
           : Promise.resolve({ data: null }),
         isAdmin
-          ? dashboardApi.getPipeline().catch(() => ({ data: null }))
-          : Promise.resolve({ data: null }),
-        isAdmin
-          ? dashboardApi.getCapacity({ weekStart: period.weekStart, weekEnd: period.weekEnd }).catch(() => ({ data: null }))
-          : Promise.resolve({ data: null }),
-        isAdmin
           ? usersApi.getAll().catch(() => ({ data: [] as User[] }))
           : Promise.resolve({ data: [] as User[] }),
+        todo.load(),
       ]);
 
       let clientTodo: ProjectTask[] = [];
@@ -127,14 +154,8 @@ function Dashboard() {
       setProjectTasksClient(clientTodo);
       setProjectTasksInternal(internalTodo);
       setProjectTasks(allTodo);
-      setLeadStats(leadStatsRes.data);
       setAdminSummary(summaryRes.data);
-      setPipelineRecent(pipelineRes.data?.recent || []);
-      setCapacity(capacityRes.data);
       setMembers(assignableWorkspaceUsers(usersRes.data || []));
-      if (pipelineRes.data?.stats) {
-        setLeadStats(pipelineRes.data.stats);
-      }
       setError(null);
     } catch (err) {
       console.error('Failed to load data:', err);
@@ -237,14 +258,14 @@ function Dashboard() {
   const handleStartFromTaskModal = async (
     projectId: string,
     taskTypeId: string,
-    projectTaskId: string,
+    projectTaskId?: string,
     description?: string
   ) => {
     const ctx = startTaskContext;
     const ok = await handleStart(projectId, taskTypeId, projectTaskId, description);
     if (!ok || !ctx) return;
 
-    if (isAdmin && ctx.task.status === 'TODO') {
+    if (ctx.task?.status === 'TODO') {
       try {
         const res = await projectTasksApi.updateStatus(ctx.task._id, 'IN_PROGRESS');
         applyTaskUpdate(res.data);
@@ -261,6 +282,25 @@ function Dashboard() {
     setProjectTasks(next);
     setProjectTasksClient(next);
     setProjectTasksInternal(next);
+    todo.applyTaskStatus(updated);
+  };
+
+  const handlePlayTodo = (item: TodoItem) => {
+    const project = projects.find((entry) => entry._id === item.project._id);
+    if (!project) {
+      setError('That project is no longer available.');
+      return;
+    }
+    if (item.kind === 'TASK') {
+      const task = projectTasks.find((entry) => entry._id === item.task?._id);
+      if (!task) {
+        setError('That task is no longer open.');
+        return;
+      }
+      setStartTaskContext({ project, task });
+      return;
+    }
+    setStartTaskContext({ project, task: null });
   };
 
   const handleToggleTaskStatus = async (id: string, status: string) => {
@@ -270,29 +310,6 @@ function Dashboard() {
     } catch (err) {
       console.error('Failed to update task status:', err);
       setError('Failed to update task status');
-    }
-  };
-
-  const handleReorderTasks = async (projectId: string, openTaskIds: string[]) => {
-    const taskIds = taskIdsAfterOpenReorder(projectTasks, projectId, openTaskIds);
-    try {
-      const res = await projectTasksApi.reorder(projectId, taskIds);
-      const orderById = new Map(
-        (res.data || []).map((task) => [task._id, task.order ?? 0])
-      );
-      const mergeOrders = (prev: ProjectTask[]): ProjectTask[] =>
-        prev.map((task) =>
-          orderById.has(task._id)
-            ? { ...task, order: orderById.get(task._id) ?? task.order }
-            : task
-        );
-      setProjectTasks(mergeOrders);
-      setProjectTasksClient(mergeOrders);
-      setProjectTasksInternal(mergeOrders);
-    } catch (err) {
-      console.error('Failed to reorder tasks:', err);
-      setError('Failed to reorder tasks');
-      throw err;
     }
   };
 
@@ -353,10 +370,6 @@ function Dashboard() {
   const weekSeconds = weekEntries.reduce((sum, e) => sum + e.duration, 0);
 
   const activeProjects = projects.filter((p) => p.status === 'ACTIVE').length;
-
-  const newLeads = leadStats
-    ? (leadStats.NEW || 0) + (leadStats.CONTACTED || 0) + (leadStats.QUALIFIED || 0)
-    : 0;
 
   const recentEntries = allEntries.slice(0, 10);
 
@@ -427,7 +440,6 @@ function Dashboard() {
           label: 'Active projects',
           value: activeProjects,
         },
-        ...(isAdmin ? [{ label: 'Open leads', value: newLeads }] : []),
       ];
 
   const pageSubtitle = isAdmin && adminSummary ? (
@@ -485,9 +497,9 @@ function Dashboard() {
       />
 
       {/* Error */}
-      {error && (
+        {(error || todo.actionError) && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6">
-          {error}
+          {error || todo.actionError}
           <button onClick={loadData} className="ml-4 underline">
             Retry
           </button>
@@ -496,16 +508,15 @@ function Dashboard() {
 
       <AdminStatStrip items={statItems} />
 
-      {isAdmin && (
-        <div className="mb-6 grid gap-6 xl:grid-cols-2">
-          <LeadPipelineSnippet stats={leadStats} recent={pipelineRecent} />
-          <CapacityWidget capacity={capacity} />
-        </div>
-      )}
+      <DashboardTabs active={tab} includeOperations={isAdmin} onSelect={selectTab} />
 
-      {/* Main workspace: handoff ~2-col (primary ~7 / side ~5); gap 16px */}
+      {tab === 'today' && (
+      <div
+        role="tabpanel"
+        id="dashboard-panel-today"
+        aria-labelledby="dashboard-tab-today"
+      >
       <div className="flex flex-col xl:grid xl:grid-cols-12 xl:items-start xl:gap-4">
-      {/* Mobile order: timer stack first; xl: todo left (7), stack right (5) */}
       <div className="space-y-6 xl:col-span-5 xl:col-start-8 xl:row-start-1">
       {/* Setup Prompts (admin only - members can't configure task types) */}
       {isAdmin && taskTypes.length === 0 && (
@@ -597,38 +608,22 @@ function Dashboard() {
       )}
       </div>
 
-      {/* To-do column — left on xl; below timer stack on narrow screens */}
-      <div className="space-y-6 xl:col-span-7 xl:col-start-1 xl:row-start-1 mt-6 xl:mt-0">
-      {projects.length > 0 && (
-        <>
-          <DashboardTaskList
-            projects={projects}
-            projectTasks={projectTasksClient}
-            isTimerRunning={Boolean(activeTimer?.isRunning)}
-            hasTaskTypes={taskTypes.length > 0}
-            onPlay={(project, task) => setStartTaskContext({ project, task })}
-            onToggleStatus={handleToggleTaskStatus}
-            canReorder={isAdmin}
-            onReorderTasks={isAdmin ? handleReorderTasks : undefined}
-          />
-          {isAdmin && (
-            <InternalWorkspaceTodoCard
-              projects={projects}
-              projectTasks={projectTasksInternal}
-              isTimerRunning={Boolean(activeTimer?.isRunning)}
-              hasTaskTypes={taskTypes.length > 0}
-              onPlay={(project, task) => setStartTaskContext({ project, task })}
-              onToggleStatus={handleToggleTaskStatus}
-              canReorder
-              onReorderTasks={handleReorderTasks}
-            />
-          )}
-        </>
-      )}
+      <div className="mt-6 space-y-6 xl:col-span-7 xl:col-start-1 xl:row-start-1 xl:mt-0">
+        <TodoPanel
+          items={todo.items}
+          hiddenCount={todo.hiddenCount}
+          projects={projects}
+          projectTasks={projectTasks}
+          isTimerRunning={Boolean(activeTimer?.isRunning)}
+          hasTaskTypes={taskTypes.length > 0}
+          onPlay={handlePlayTodo}
+          onRemove={todo.remove}
+          onReorder={todo.reorder}
+          onAdd={todo.add}
+        />
       </div>
       </div>
 
-      {/* Recent entries: full width — avoids narrow sidebar + viewport-xl EntryRow grid clash */}
       {recentEntries.length > 0 && (
         <div className="mt-6 xl:mt-8">
           <AdminPanel
@@ -647,6 +642,68 @@ function Dashboard() {
               showAmount={isAdmin}
             />
           </AdminPanel>
+        </div>
+      )}
+      </div>
+      )}
+
+      {tab === 'work' && (
+        <div
+          role="tabpanel"
+          id="dashboard-panel-work"
+          aria-labelledby="dashboard-tab-work"
+          className="space-y-6"
+        >
+          {projects.length > 0 ? (
+            <>
+              <DashboardTaskList
+                projects={projects}
+                projectTasks={projectTasksClient}
+                isTimerRunning={Boolean(activeTimer?.isRunning)}
+                hasTaskTypes={taskTypes.length > 0}
+                onPlay={(project, task) => setStartTaskContext({ project, task })}
+                onToggleStatus={handleToggleTaskStatus}
+                isTaskOnTodo={todo.isTaskPinned}
+                onToggleTaskTodo={(task) => void todo.toggleTask(task._id)}
+                title="Open tasks"
+              />
+              {isAdmin && (
+                <InternalWorkspaceTodoCard
+                  projects={projects}
+                  projectTasks={projectTasksInternal}
+                  isTimerRunning={Boolean(activeTimer?.isRunning)}
+                  hasTaskTypes={taskTypes.length > 0}
+                  onPlay={(project, task) => setStartTaskContext({ project, task })}
+                  onToggleStatus={handleToggleTaskStatus}
+                  isTaskOnTodo={todo.isTaskPinned}
+                  onToggleTaskTodo={(task) => void todo.toggleTask(task._id)}
+                />
+              )}
+            </>
+          ) : (
+            <AdminPanel title="Open tasks">
+              <p className="text-sm text-gray-500">No active projects yet.</p>
+            </AdminPanel>
+          )}
+        </div>
+      )}
+
+      {tab === 'operations' && isAdmin && (
+        <div
+          role="tabpanel"
+          id="dashboard-panel-operations"
+          aria-labelledby="dashboard-tab-operations"
+        >
+          {operationsLoading && !operationsLoaded ? (
+            <div className="flex h-32 items-center justify-center">
+              <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary-200 border-t-primary-600" />
+            </div>
+          ) : (
+            <div className="grid gap-6 xl:grid-cols-2">
+              <LeadPipelineSnippet stats={leadStats} recent={pipelineRecent} />
+              <CapacityWidget capacity={capacity} />
+            </div>
+          )}
         </div>
       )}
 

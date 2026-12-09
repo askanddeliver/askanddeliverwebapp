@@ -6,6 +6,10 @@ import { TimerControls } from '../../components/timer/TimerControls';
 import { QuickEntry } from '../../components/timer/QuickEntry';
 import { StartTaskTimerModal } from '../../components/timer/StartTaskTimerModal';
 import { DashboardTaskList } from '../../components/dashboard/DashboardTaskList';
+import { TodoPanel } from '../../components/dashboard/TodoPanel';
+import { DashboardTabs } from '../../components/dashboard/DashboardTabs';
+import { useDashboardTab } from '../../components/dashboard/dashboardTab';
+import { useTodoPins } from '../../components/dashboard/useTodoPins';
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader';
 import { AdminStatStrip } from '../../components/admin/AdminStatStrip';
 import { AdminPanel } from '../../components/admin/AdminPanel';
@@ -19,7 +23,7 @@ import {
 } from '../../services/api';
 import { formatDurationHuman, getDashboardPeriodParams } from '../../utils/calculations';
 import { populatedRefId } from '../../utils/timeEntries';
-import type { TimeEntry, Project, TaskType, ProjectTask, MemberDashboardStats } from '../../types';
+import type { TimeEntry, Project, TaskType, ProjectTask, MemberDashboardStats, TodoItem } from '../../types';
 
 function MemberHub() {
   const { user } = useAuth0();
@@ -35,8 +39,10 @@ function MemberHub() {
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [startTaskContext, setStartTaskContext] = useState<{
     project: Project;
-    task: ProjectTask;
+    task: ProjectTask | null;
   } | null>(null);
+  const todo = useTodoPins();
+  const { tab, selectTab } = useDashboardTab(false);
 
   useEffect(() => {
     loadData();
@@ -53,6 +59,7 @@ function MemberHub() {
           memberApi.getProjects(),
           taskTypesApi.getAll(),
           projectTasksApi.getAll(),
+          todo.load(),
         ]);
 
       setStats(dashboardRes.data.stats);
@@ -156,19 +163,50 @@ function MemberHub() {
   const handleStartFromTaskModal = async (
     projectId: string,
     taskTypeId: string,
-    projectTaskId: string,
+    projectTaskId?: string,
     description?: string
   ) => {
+    const ctx = startTaskContext;
     const ok = await handleStart(projectId, taskTypeId, projectTaskId, description);
-    if (ok) setStartTaskContext(null);
+    if (!ok || !ctx) return;
+    if (ctx.task?.status === 'TODO') {
+      try {
+        const res = await projectTasksApi.updateStatus(ctx.task._id, 'IN_PROGRESS');
+        applyTaskUpdate(res.data);
+      } catch (err) {
+        console.error('Could not mark task in progress:', err);
+      }
+    }
+    setStartTaskContext(null);
+  };
+
+  const applyTaskUpdate = (updated: ProjectTask) => {
+    setProjectTasks((prev) => prev.map((task) => (task._id === updated._id ? updated : task)));
+    todo.applyTaskStatus(updated);
+  };
+
+  const handlePlayTodo = (item: TodoItem) => {
+    const project = projects.find((entry) => entry._id === item.project._id);
+    if (!project) {
+      setError('That project is no longer available.');
+      return;
+    }
+    if (item.kind === 'TASK') {
+      const task = projectTasks.find((entry) => entry._id === item.task?._id);
+      if (!task) {
+        setError('That task is no longer open.');
+        return;
+      }
+      setStartTaskContext({ project, task });
+      return;
+    }
+    setStartTaskContext({ project, task: null });
   };
 
   const handleToggleTaskStatus = async (id: string, status: string) => {
     try {
       const res = await projectTasksApi.updateStatus(id, status);
-      setProjectTasks((prev) =>
-        prev.map((t) => (t._id === res.data._id ? res.data : t))
-      );
+      applyTaskUpdate(res.data);
     } catch (err) {
       console.error('Failed to update task status:', err);
       setError('Failed to update task status');
@@ -251,9 +289,9 @@ function MemberHub() {
         subtitle="Track time, manage tasks, and update your profile."
       />
 
-      {error && (
+      {(error || todo.actionError) && (
         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-red-700">
-          {error}
+          {error || todo.actionError}
           <button onClick={loadData} className="ml-4 underline">
             Retry
           </button>
@@ -262,6 +300,14 @@ function MemberHub() {
 
       {statItems.length > 0 && <AdminStatStrip items={statItems} />}
 
+      <DashboardTabs active={tab} includeOperations={false} onSelect={selectTab} />
+
+      {tab === 'today' && (
+      <div
+        role="tabpanel"
+        id="dashboard-panel-today"
+        aria-labelledby="dashboard-tab-today"
+      >
       <div className="flex flex-col xl:grid xl:grid-cols-12 xl:items-start xl:gap-4">
         <div className="space-y-6 xl:col-span-5 xl:col-start-8 xl:row-start-1">
           {projects.length > 0 && taskTypes.length > 0 && (
@@ -315,18 +361,18 @@ function MemberHub() {
         </div>
 
         <div className="mt-6 space-y-6 xl:col-span-7 xl:col-start-1 xl:row-start-1 xl:mt-0">
-          {projects.length > 0 && (
-            <DashboardTaskList
-              projects={projects}
-              projectTasks={projectTasks}
-              isTimerRunning={Boolean(activeTimer?.isRunning)}
-              hasTaskTypes={taskTypes.length > 0}
-              onPlay={(project, task) => setStartTaskContext({ project, task })}
-              onToggleStatus={handleToggleTaskStatus}
-              projectsLink="/member/projects"
-              projectHubBase="/member/projects"
-            />
-          )}
+          <TodoPanel
+            items={todo.items}
+            hiddenCount={todo.hiddenCount}
+            projects={projects}
+            projectTasks={projectTasks}
+            isTimerRunning={Boolean(activeTimer?.isRunning)}
+            hasTaskTypes={taskTypes.length > 0}
+            onPlay={handlePlayTodo}
+            onRemove={todo.remove}
+            onReorder={todo.reorder}
+            onAdd={todo.add}
+          />
         </div>
       </div>
 
@@ -348,6 +394,36 @@ function MemberHub() {
               showAmount={false}
             />
           </AdminPanel>
+        </div>
+      )}
+      </div>
+      )}
+
+      {tab === 'work' && (
+        <div
+          role="tabpanel"
+          id="dashboard-panel-work"
+          aria-labelledby="dashboard-tab-work"
+        >
+          {projects.length > 0 ? (
+            <DashboardTaskList
+              projects={projects}
+              projectTasks={projectTasks}
+              isTimerRunning={Boolean(activeTimer?.isRunning)}
+              hasTaskTypes={taskTypes.length > 0}
+              onPlay={(project, task) => setStartTaskContext({ project, task })}
+              onToggleStatus={handleToggleTaskStatus}
+              isTaskOnTodo={todo.isTaskPinned}
+              onToggleTaskTodo={(task) => void todo.toggleTask(task._id)}
+              title="Open tasks"
+              projectsLink="/member/projects"
+              projectHubBase="/member/projects"
+            />
+          ) : (
+            <AdminPanel title="Open tasks">
+              <p className="text-sm text-gray-500">No projects assigned yet.</p>
+            </AdminPanel>
+          )}
         </div>
       )}
 

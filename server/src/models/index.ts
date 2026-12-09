@@ -7,6 +7,8 @@ export { TaskType, ITaskType } from './TaskType';
 export { TimeEntry, ITimeEntry } from './TimeEntry';
 export { TimeBlock, ITimeBlock, TimeBlockKind } from './TimeBlock';
 export { ProjectTask, IProjectTask } from './ProjectTask';
+export { TodoItem, ITodoItem } from './TodoItem';
+export type { TodoItemKind } from './TodoItem';
 export {
   ProjectTaskSuggestion,
   IProjectTaskSuggestion,

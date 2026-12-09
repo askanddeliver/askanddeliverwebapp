@@ -1,8 +1,10 @@
 # Dashboard To-Do List & Task Priority — Build Plan
 
-**Shipped.** The dashboard To-Do panel, project-hub drag reorder, and Play → start-timer modal are in the app. Later additions:
+**Shipped.** This document is the full open-task panel (every open task on active projects). The follow-on plan in [MY_LIST_BUILD_PLAN.md](./MY_LIST_BUILD_PLAN.md) moves this panel to an **Open work** tab, puts lead pipeline and capacity on an **Operations** tab, and adds a personal **To-do** on the **Today** tab. Do not extend this panel’s `ProjectTask.order` to serve that to-do.
 
-- **Admin dashboard** — expand a project’s open tasks and drag the handle to set priority. The reorder request includes completed tasks in their existing slots so they do not jump. Members do not get dashboard drag handles.
+The dashboard To-Do panel, project-hub drag reorder, and Play → start-timer modal are in the app. Later additions:
+
+- **Open work** — the full open-task inventory, grouped by client, with Play and status cycling. It does not drag `ProjectTask.order`. Personal priority is the Today **To-do**. Project-hub drag still reorders that project’s tasks, and that reorder still keeps completed tasks in their slots.
 - **Project hub** (`/projects/:id` and `/member/projects/:id`) — each open task has **Play**, which opens `StartTaskTimerModal`. Starting a `TODO` task sets it to `IN_PROGRESS`.
 - **Time entries** (`/entries` and `/member/entries`) — **Start task** opens `StartTaskPickerModal` (client, project, open task, task type). **Play** on a row continues your own entry, or starts a new timer for you from someone else's work. The entry modal has **Start timer** (project + task type; hours not required) and, for admins, **Assigned** (`TimeEntry.userId`). A running timer is shown on the page with Stop. The live timer always belongs to the logged-in user.
 
