@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Download,
   Eye,
@@ -7,6 +8,7 @@ import {
   Image as ImageIcon,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { portalApi, projectAssetsApi } from '../../services/api';
 import { useUserRole } from '../../contexts/UserContext';
@@ -31,10 +33,104 @@ function fileExt(name: string): string {
   return parts.length > 1 ? parts.pop()!.toUpperCase() : 'FILE';
 }
 
+const RASTER_EXT = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'avif']);
+const RASTER_MIME = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'image/bmp',
+  'image/avif',
+]);
+
+function isRasterImage(asset: ProjectAsset): boolean {
+  const mime = asset.mimeType?.toLowerCase() ?? '';
+  if (RASTER_MIME.has(mime)) return true;
+  return RASTER_EXT.has(fileExt(asset.originalName).toLowerCase());
+}
+
 function isPreviewable(asset: ProjectAsset): boolean {
-  if (asset.resourceType === 'image') return true;
+  if (isRasterImage(asset) || asset.resourceType === 'image') return true;
   const ext = fileExt(asset.originalName).toLowerCase();
   return ext === 'pdf' || asset.mimeType === 'application/pdf';
+}
+
+function AssetPreviewModal({
+  asset,
+  onClose,
+}: {
+  asset: ProjectAsset;
+  onClose: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={asset.originalName}
+    >
+      <div
+        className="flex max-h-[min(90vh,52rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3">
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold text-neutral-800">{asset.originalName}</h2>
+            <p className="text-xs text-neutral-500">{formatBytes(asset.size)}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <a
+              href={asset.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 px-3 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Open
+            </a>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
+              aria-label="Close preview"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        <div className="flex min-h-[16rem] flex-1 items-center justify-center bg-neutral-100 p-4">
+          {failed ? (
+            <p className="text-sm text-neutral-600">This image could not be previewed.</p>
+          ) : (
+            <img
+              src={asset.url}
+              alt={asset.originalName}
+              className="max-h-[min(72vh,40rem)] max-w-full object-contain"
+              onError={() => setFailed(true)}
+            />
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 }
 
 function formatWhen(iso: string): string {
@@ -52,7 +148,9 @@ function ProjectAssetsPanel({ projectId, variant }: ProjectAssetsPanelProps) {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ProjectAsset | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -117,6 +215,7 @@ function ProjectAssetsPanel({ projectId, variant }: ProjectAssetsPanelProps) {
         await projectAssetsApi.remove(projectId, asset._id);
       }
       setAssets((prev) => prev.filter((a) => a._id !== asset._id));
+      setPreview((current) => (current?._id === asset._id ? null : current));
     } catch {
       setError('Failed to delete file');
     }
@@ -192,9 +291,20 @@ function ProjectAssetsPanel({ projectId, variant }: ProjectAssetsPanelProps) {
                       ) : (
                         <FileText className="h-4 w-4 shrink-0 text-neutral-400" />
                       )}
-                      <span className="truncate font-medium text-neutral-800">
-                        {asset.originalName}
-                      </span>
+                      {isRasterImage(asset) ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreview(asset)}
+                          className="truncate text-left font-medium text-neutral-800 underline-offset-2 hover:text-primary-700 hover:underline"
+                          title="Preview image"
+                        >
+                          {asset.originalName}
+                        </button>
+                      ) : (
+                        <span className="truncate font-medium text-neutral-800">
+                          {asset.originalName}
+                        </span>
+                      )}
                       <span className="shrink-0 text-xs text-neutral-400">
                         {formatBytes(asset.size)}
                       </span>
@@ -265,6 +375,8 @@ function ProjectAssetsPanel({ projectId, variant }: ProjectAssetsPanelProps) {
           </table>
         </div>
       )}
+
+      {preview && <AssetPreviewModal asset={preview} onClose={closePreview} />}
     </div>
   );
 }
