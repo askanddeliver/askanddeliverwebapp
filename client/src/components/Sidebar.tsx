@@ -53,24 +53,22 @@ const mainLink: NavItem = {
 
 const navSections: NavSection[] = [
   {
-    label: 'Time Tracking',
+    label: 'Time',
     items: [
       { to: '/entries', label: 'Entries', icon: FileText },
       { to: '/time-blocks', label: 'Block Time', icon: CalendarClock, adminOnly: true },
-      { to: '/reports', label: 'Reports', icon: BarChart3, adminOnly: true },
-      { to: '/reports/insights', label: 'Insights', icon: Gauge, adminOnly: true },
-      { to: '/reports/saved', label: 'Saved reports', icon: Library, adminOnly: true },
-      { to: '/invoices', label: 'Invoices', icon: Receipt, adminOnly: true },
-      { to: '/payroll', label: 'Payroll', icon: Wallet, adminOnly: true },
-      { to: '/backups', label: 'Backups', icon: Database, adminOnly: true },
-      { to: '/proposals', label: 'Proposals', icon: FileStack, adminOnly: true },
     ],
   },
   {
     label: 'Finances',
     adminOnly: true,
     items: [
-      { to: '/expenses', label: 'Expenses', icon: CircleDollarSign, adminOnly: true },
+      { to: '/reports', label: 'Reports', icon: BarChart3 },
+      { to: '/reports/insights', label: 'Insights', icon: Gauge },
+      { to: '/reports/saved', label: 'Saved reports', icon: Library },
+      { to: '/invoices', label: 'Invoices', icon: Receipt },
+      { to: '/expenses', label: 'Expenses', icon: CircleDollarSign },
+      { to: '/payroll', label: 'Payroll', icon: Wallet },
     ],
   },
   {
@@ -87,6 +85,7 @@ const navSections: NavSection[] = [
     items: [
       { to: '/leads', label: 'Leads', icon: Inbox },
       { to: '/intake-config', label: 'Intake Form', icon: ClipboardList },
+      { to: '/proposals', label: 'Proposals', icon: FileStack },
       { to: '/portfolio-admin', label: 'Portfolio', icon: Image },
       { to: '/portfolio-pitches', label: 'Pitch Pages', icon: Presentation },
     ],
@@ -100,6 +99,7 @@ const settingsSection: NavSection = {
     { to: '/users', label: 'Team', icon: UserCog, adminOnly: true },
     { to: '/task-types', label: 'Task Types', icon: Tag, adminOnly: true },
     { to: '/site-config', label: 'Site Config', icon: Palette, adminOnly: true },
+    { to: '/backups', label: 'Backups', icon: Database, adminOnly: true },
     { to: '/profile', label: 'Profile', icon: UserCircle },
   ],
 };
