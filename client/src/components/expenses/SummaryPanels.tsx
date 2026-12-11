@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { formatCurrency } from '../../utils/calculations';
-import type { ExpensePeriodTotals, ExpenseSummary } from '../../types';
+import type { ExpenseCategory, ExpensePeriodTotals, ExpenseSummary } from '../../types';
 
 function money(amount: number): string {
   return formatCurrency(amount);
@@ -83,8 +83,15 @@ export function SummaryPanels({
   savingSetAside,
 }: SummaryPanelsProps) {
   const year = summary.yearTotals;
+  const outside = summary.outsideCash.total;
   const cards = [
-    { label: 'Cash collected', value: money(year.cashCollected), hint: 'Paid invoices, on the date they were marked paid.' },
+    {
+      label: 'Cash collected',
+      value: money(year.cashCollected),
+      hint: outside > 0
+        ? `Paid invoices, plus ${money(outside)} received outside the app.`
+        : 'Paid invoices, on the date they were marked paid.',
+    },
     { label: 'Deductible expenses', value: money(year.deductibleExpenses), hint: 'Subscriptions, costs, mileage, home office, and team payouts.' },
     { label: 'Profit', value: money(year.profit), hint: 'Cash collected minus deductible expenses.' },
     {
@@ -165,6 +172,7 @@ export function SummaryPanels({
 
       <div className="card">
         <h2 className="text-sm font-semibold text-gray-900">By category</h2>
+        <p className="mt-1 text-xs text-gray-500">Form lines are worksheet hints for a preparer, not a filed return.</p>
         {summary.byCategory.length === 0 ? (
           <p className="mt-3 text-sm text-gray-500">Category totals appear after the first cost, subscription, trip, or team payout.</p>
         ) : (
@@ -173,6 +181,7 @@ export function SummaryPanels({
               <thead>
                 <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
                   <th className="py-2 pr-3 font-medium">Category</th>
+                  <th className="py-2 pr-3 font-medium">Worksheet hint</th>
                   <th className="py-2 pr-3 font-medium">Amount</th>
                   <th className="py-2 font-medium">Deductible</th>
                 </tr>
@@ -181,6 +190,7 @@ export function SummaryPanels({
                 {summary.byCategory.map((row) => (
                   <tr key={row.category} className="border-t border-gray-100">
                     <td className="py-2 pr-3 text-gray-900">{row.label}</td>
+                    <td className="py-2 pr-3 text-gray-500">{row.scheduleCHint || '—'}</td>
                     <td className="py-2 pr-3 text-gray-700">{money(row.amount)}</td>
                     <td className="py-2 text-gray-900">{money(row.deductible)}</td>
                   </tr>
@@ -190,6 +200,66 @@ export function SummaryPanels({
           </div>
         )}
       </div>
+
+      <YearChecklist summary={summary} />
+    </div>
+  );
+}
+
+const CHECKLIST: { category: ExpenseCategory; title: string; detail: string }[] = [
+  {
+    category: 'MEALS',
+    title: 'Travel meals',
+    detail: 'Meals are 50% deductible. A trip with lodging and no meals is worth a second look.',
+  },
+  {
+    category: 'EDUCATION',
+    title: 'Registration and dues',
+    detail: 'Conference fees and professional dues.',
+  },
+  {
+    category: 'PAYMENT_FEES',
+    title: 'Payment fees',
+    detail: 'Stripe, PayPal, and bank fees.',
+  },
+  {
+    category: 'EQUIPMENT',
+    title: 'Equipment',
+    detail: 'A laptop, monitor, or other hardware.',
+  },
+  {
+    category: 'HOME_OFFICE',
+    title: 'House interest and insurance',
+    detail: 'Mortgage interest you paid, and the house portion of insurance. Principal is not a cost.',
+  },
+];
+
+function YearChecklist({ summary }: { summary: ExpenseSummary }) {
+  const deductibleFor = (category: ExpenseCategory) =>
+    summary.byCategory.find((row) => row.category === category)?.deductible ?? 0;
+
+  return (
+    <div className="card">
+      <h2 className="text-sm font-semibold text-gray-900">Year-end checklist</h2>
+      <p className="mt-1 text-xs text-gray-500">
+        A category with nothing recorded yet. It is a prompt, not a finding that the cost exists.
+      </p>
+      <ul className="mt-3 divide-y divide-gray-100 text-sm">
+        {CHECKLIST.map((item) => {
+          const open = deductibleFor(item.category) <= 0;
+          return (
+            <li key={item.category} className="flex items-start justify-between gap-3 py-2">
+              <div>
+                <p className="font-medium text-gray-900">{item.title}</p>
+                <p className="text-xs text-gray-500">{item.detail}</p>
+              </div>
+              <span className={`shrink-0 text-xs font-medium ${open ? 'text-amber-700' : 'text-gray-500'}`}>
+                {open ? 'Still open' : 'Recorded'}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

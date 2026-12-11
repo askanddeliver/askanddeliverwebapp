@@ -65,7 +65,7 @@ function Payroll() {
     <>
       <div className="w-full print:hidden">
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">Payroll</h1>
+          <h1 className="text-3xl font-bold text-gray-900">Pay stubs</h1>
           <p className="text-gray-500 mt-1">
             Pay stubs from the Reports workbench. Pay outside the app, then mark the stub paid.
           </p>

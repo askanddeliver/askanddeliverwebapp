@@ -19,6 +19,8 @@ export interface IExpenseYearSettings extends Document {
   officeSquareFeet?: number;
   mileageBands: IMileageBand[];
   setAsidePercent?: number;
+  /** Blank uses the year's default 1099-NEC threshold. */
+  form1099Threshold?: number;
   retirementTargets: IRetirementTargets;
   createdAt: Date;
   updatedAt: Date;
@@ -50,6 +52,7 @@ const ExpenseYearSettingsSchema = new Schema<IExpenseYearSettings>(
     officeSquareFeet: { type: Number, min: 0 },
     mileageBands: { type: [MileageBandSchema], default: [] },
     setAsidePercent: { type: Number, min: 0, max: 100 },
+    form1099Threshold: { type: Number, min: 0 },
     retirementTargets: { type: RetirementTargetsSchema, default: () => ({}) },
   },
   { timestamps: true }

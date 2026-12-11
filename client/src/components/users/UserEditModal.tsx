@@ -14,6 +14,7 @@ interface UserEditModalProps {
     status?: User['status'];
     earnedRates?: Record<string, number>;
     payoutPreference?: UserPayoutPreference | null;
+    w9OnFile?: boolean;
   }) => void;
 }
 
@@ -28,6 +29,7 @@ export function UserEditModal({
   const [status, setStatus] = useState<User['status']>('active');
   const [earnedRates, setEarnedRates] = useState<Record<string, number>>({});
   const [payoutPreference, setPayoutPreference] = useState<UserPayoutPreference | null>(null);
+  const [w9OnFile, setW9OnFile] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -35,6 +37,7 @@ export function UserEditModal({
       setStatus(user.status);
       setEarnedRates(user.earnedRates || {});
       setPayoutPreference(user.payoutPreference || null);
+      setW9OnFile(user.w9OnFile === true);
     }
   }, [user]);
 
@@ -52,6 +55,7 @@ export function UserEditModal({
               notes: payoutPreference.notes?.trim() || undefined,
             }
           : null,
+      w9OnFile: role === 'admin' || role === 'member' ? w9OnFile : false,
     });
   };
 
@@ -169,6 +173,20 @@ export function UserEditModal({
                   value={payoutPreference}
                   onChange={setPayoutPreference}
                 />
+                <label className="mt-3 flex items-start gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={w9OnFile}
+                    onChange={(e) => setW9OnFile(e.target.checked)}
+                  />
+                  <span>
+                    W-9 on file
+                    <span className="mt-1 block text-xs font-normal text-gray-500">
+                      Used by the expense ledger when this person’s paid total reaches the 1099 threshold.
+                    </span>
+                  </span>
+                </label>
               </div>
             )}
 

@@ -229,14 +229,23 @@ function SubscriptionForm({
   const [endDate, setEndDate] = useState(toDateInputValue(initial?.endDate));
   const [category, setCategory] = useState<ExpenseCategory>(initial?.category || 'SOFTWARE');
   const [notes, setNotes] = useState(initial?.notes || '');
+  const [percent, setPercent] = useState(String(initial?.deductiblePercent ?? defaultDeductiblePercent(initial?.category || 'SOFTWARE')));
+  const [percentTouched, setPercentTouched] = useState(Boolean(initial));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = Number(amount);
+    const parsedPercent = Number(percent);
     if (!vendor.trim() || !startDate || !Number.isFinite(parsed)) {
       setError('Vendor, amount, and start date are required.');
+      return;
+    }
+    if (!Number.isFinite(parsedPercent) || parsedPercent < 0 || parsedPercent > 100) {
+      setError(category === 'PHONE_INTERNET'
+        ? 'Business use must be between 0 and 100.'
+        : 'Deductible percent must be between 0 and 100.');
       return;
     }
     setSaving(true);
@@ -251,7 +260,7 @@ function SubscriptionForm({
         endDate: endDate ? toUTCStartOfDay(endDate) : '',
         category,
         notes: notes.trim(),
-        deductiblePercent: defaultDeductiblePercent(category),
+        deductiblePercent: Number(percent),
       };
       if (initial) await expensesApi.updateSubscription(initial._id, payload);
       else await expensesApi.createSubscription(payload);
@@ -289,7 +298,15 @@ function SubscriptionForm({
         </label>
         <label className="block text-sm font-medium text-gray-700">
           Category
-          <select className="input mt-1" value={category} onChange={(e) => setCategory(e.target.value as ExpenseCategory)}>
+          <select
+            className="input mt-1"
+            value={category}
+            onChange={(e) => {
+              const next = e.target.value as ExpenseCategory;
+              setCategory(next);
+              if (!percentTouched) setPercent(String(defaultDeductiblePercent(next)));
+            }}
+          >
             {COST_CATEGORIES.map((item) => (
               <option key={item} value={item}>{EXPENSE_CATEGORY_LABELS[item]}</option>
             ))}
@@ -320,6 +337,31 @@ function SubscriptionForm({
           End date
           <input type="date" className="input mt-1" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           <span className="mt-1 block text-xs font-normal text-gray-500">Leave blank while the subscription is still active. The end month still counts in full.</span>
+        </label>
+        <label className="block text-sm font-medium text-gray-700">
+          {category === 'PHONE_INTERNET' ? 'Business use' : 'Deductible percent'}
+          <input
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            className="input mt-1"
+            value={percent}
+            onChange={(e) => {
+              setPercentTouched(true);
+              setPercent(e.target.value);
+            }}
+          />
+          {category === 'PHONE_INTERNET' && (
+            <span className="mt-1 block text-xs font-normal text-gray-500">
+              Share of this bill that is business. This is separate from the home-office square-footage share.
+            </span>
+          )}
+          {category === 'MEALS' && (
+            <span className="mt-1 block text-xs font-normal text-gray-500">
+              Meals start at 50%. Change the percent when this cost is different.
+            </span>
+          )}
         </label>
         <label className="block text-sm font-medium text-gray-700">
           Notes

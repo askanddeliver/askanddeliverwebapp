@@ -20,6 +20,7 @@ import {
   BusinessExpense,
   ExpenseSubscription,
   ExpenseYearSettings,
+  OutsideIncome,
   RetirementContribution,
 } from '../models';
 import {
@@ -100,7 +101,7 @@ function serializeClients<T extends { taskDiscounts?: unknown }>(clients: T[]): 
 }
 
 const USER_BACKUP_FIELDS =
-  'auth0Id email name nickname picture role workspaceOwnerId clientId disciplines disciplineTasks availability bio payoutPreference earnedRates status invitedBy createdAt updatedAt';
+  'auth0Id email name nickname picture role workspaceOwnerId clientId disciplines disciplineTasks availability bio payoutPreference w9OnFile earnedRates status invitedBy createdAt updatedAt';
 
 function backupFilename(presetName?: string): string {
   const day = new Date().toISOString().split('T')[0];
@@ -271,7 +272,7 @@ router.post(
 
     const projectIds = await Project.find({ userId: workspaceOwnerId }).distinct('_id');
 
-    const [clients, projects, taskTypes, entries, lineItems, projectTasks, invoices, filterPresets, users, todoItems, businessExpenses, expenseSubscriptions, expenseYearSettings, retirementContributions] =
+    const [clients, projects, taskTypes, entries, lineItems, projectTasks, invoices, filterPresets, users, todoItems, businessExpenses, expenseSubscriptions, expenseYearSettings, retirementContributions, outsideIncome] =
       await Promise.all([
         Client.find({ userId: workspaceOwnerId }).lean(),
         Project.find({ userId: workspaceOwnerId }).lean(),
@@ -291,6 +292,7 @@ router.post(
         ExpenseSubscription.find({ userId: workspaceOwnerId }).lean(),
         ExpenseYearSettings.find({ userId: workspaceOwnerId }).lean(),
         RetirementContribution.find({ userId: workspaceOwnerId }).lean(),
+        OutsideIncome.find({ userId: workspaceOwnerId }).lean(),
       ]);
 
     const backup = {
@@ -312,6 +314,7 @@ router.post(
       expenseSubscriptions,
       expenseYearSettings,
       retirementContributions,
+      outsideIncome,
     };
 
     const filename = backupFilename();

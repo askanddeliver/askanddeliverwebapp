@@ -21,6 +21,11 @@ export interface IBusinessExpense extends Document {
   miles?: number;
   mileageFrom?: string;
   mileageTo?: string;
+  /** Hand-entered contractor payment, grouped with pay stubs for the 1099 threshold. */
+  countsToward1099?: boolean;
+  payeeAuth0Id?: string;
+  /** Client who is paying this cost back. The cost stays deductible. */
+  reimbursedClientId?: mongoose.Types.ObjectId;
   receiptUrl?: string;
   receiptPublicId?: string;
   receiptOriginalName?: string;
@@ -70,6 +75,9 @@ const BusinessExpenseSchema = new Schema<IBusinessExpense>(
     miles: { type: Number, min: 0 },
     mileageFrom: { type: String, trim: true },
     mileageTo: { type: String, trim: true },
+    countsToward1099: { type: Boolean, default: false },
+    payeeAuth0Id: { type: String, trim: true },
+    reimbursedClientId: { type: Schema.Types.ObjectId, ref: 'Client' },
     receiptUrl: { type: String },
     receiptPublicId: { type: String },
     receiptOriginalName: { type: String },

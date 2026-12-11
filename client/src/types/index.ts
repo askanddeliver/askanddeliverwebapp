@@ -66,6 +66,7 @@ export interface User {
   availability?: UserAvailability;
   bio?: string;
   payoutPreference?: UserPayoutPreference;
+  w9OnFile?: boolean;
   earnedRates?: Record<string, number>;
   notificationPreferences?: UserNotificationPreferences;
   status: UserStatus;
@@ -1260,6 +1261,9 @@ export interface BusinessExpense {
   miles?: number;
   mileageFrom?: string;
   mileageTo?: string;
+  countsToward1099?: boolean;
+  payeeAuth0Id?: string;
+  reimbursedClientId?: string;
   receiptUrl?: string;
   receiptPublicId?: string;
   receiptOriginalName?: string;
@@ -1282,6 +1286,16 @@ export interface ExpenseSubscription {
   category: ExpenseCategory;
   homeOfficeTreatment?: HomeOfficeTreatment;
   overrides: ExpenseSubscriptionOverride[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OutsideIncome {
+  _id: string;
+  date: string;
+  amount: number;
+  description: string;
+  payer?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -1310,7 +1324,7 @@ export interface ExpensePeriodTotals {
 
 export interface ExpenseSummaryLine {
   id: string;
-  source: 'manual' | 'subscription' | 'mileage' | 'payroll';
+  source: 'manual' | 'subscription' | 'mileage' | 'pay_stub';
   localDate: string;
   month: number;
   category: string;
@@ -1320,9 +1334,14 @@ export interface ExpenseSummaryLine {
   amount: number;
   deductiblePercent: number;
   deductibleAmount: number;
+  scheduleCHint: string;
   travelKind?: TravelKind;
   homeOfficeTreatment?: HomeOfficeTreatment;
   miles?: number;
+  mileageFrom?: string;
+  mileageTo?: string;
+  countsToward1099?: boolean;
+  reimbursedClientName?: string;
   subscriptionId?: string;
   expenseId?: string;
 }
@@ -1332,6 +1351,33 @@ export interface ExpenseCategoryTotal {
   label: string;
   amount: number;
   deductible: number;
+  scheduleCHint: string;
+}
+
+export interface OutsideCashLine {
+  id: string;
+  localDate: string;
+  month: number;
+  amount: number;
+  description: string;
+  payer: string;
+}
+
+export interface ContractorRollup {
+  key: string;
+  name: string;
+  userId?: string;
+  auth0Id?: string;
+  paid: number;
+  w9OnFile: boolean | null;
+  needs1099: boolean;
+}
+
+export interface HomeOfficeComparison {
+  indirectDeductible: number;
+  directDeductible: number;
+  simplifiedSquareFeet: number | null;
+  simplifiedAmount: number | null;
 }
 
 export interface SubscriptionMonthState {
@@ -1356,6 +1402,8 @@ export interface ExpenseYearSettingsView {
   mileageBands: ExpenseMileageBand[];
   mileageRateSource: 'default' | 'saved' | 'missing';
   setAsidePercent: number | null;
+  form1099Threshold: number;
+  form1099ThresholdSource: 'default' | 'saved';
   retirementTargets: ExpenseRetirementTargets;
   persisted: boolean;
 }
@@ -1374,6 +1422,9 @@ export interface ExpenseSummary {
   byCategory: ExpenseCategoryTotal[];
   lines: ExpenseSummaryLine[];
   subscriptionMonths: SubscriptionMonthState[];
+  outsideCash: { total: number; lines: OutsideCashLine[] };
+  contractors: ContractorRollup[];
+  homeOffice: HomeOfficeComparison;
   retirement: {
     targets: ExpenseRetirementTargets;
     loggedByAccount: { account: RetirementAccount; label: string; amount: number }[];
@@ -1391,6 +1442,7 @@ export interface ExpenseSettingsUpdate {
   officeSquareFeet?: number | null;
   mileageBands?: ExpenseMileageBand[];
   setAsidePercent?: number | null;
+  form1099Threshold?: number | null;
   retirementTargets?: {
     solo401kEmployee?: number | null;
     solo401kEmployer?: number | null;

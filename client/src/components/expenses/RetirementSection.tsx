@@ -34,7 +34,7 @@ export function RetirementSection({
   const [roth, setRoth] = useState(String(targets.rothIra || ''));
   const [editing, setEditing] = useState<RetirementContribution | null | undefined>(undefined);
 
-  const payouts = summary.lines.filter((line) => line.source === 'payroll');
+  const payouts = summary.lines.filter((line) => line.source === 'pay_stub');
   const remainingLabel = (value: number | null) => {
     if (value == null) return 'No target yet';
     if (value < 0) return `${formatCurrency(Math.abs(value))} over target`;
@@ -47,10 +47,10 @@ export function RetirementSection({
         <h2 className="text-lg font-semibold text-gray-900">Team payouts</h2>
         <p className="mt-1 text-sm text-gray-500">
           Paid pay stubs count here as contract labor. They are not typed again.{' '}
-          <Link to="/payroll" className="link">Open Payroll</Link>
+          <Link to="/payroll" className="link">Open pay stubs</Link>
         </p>
         {payouts.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-500">No paid stubs in {year}. Mark a stub paid on Payroll and it will land in this total.</p>
+          <p className="mt-3 text-sm text-gray-500">No paid stubs in {year}. Mark a stub paid on Pay stubs and it will land in this total.</p>
         ) : (
           <ul className="mt-3 divide-y divide-gray-100 text-sm">
             {payouts.map((line) => (
@@ -71,7 +71,7 @@ export function RetirementSection({
           <div>
             <h2 className="text-lg font-semibold text-gray-900">Retirement contributions</h2>
             <p className="mt-1 text-sm text-gray-500">
-              Targets and logged contributions for {year}. These do not reduce business profit. Limits change by year and are not enforced here.
+              Targets and logged contributions for {year}. These do not reduce business profit and are not Schedule C lines. Limits change by year and are not enforced here.
             </p>
           </div>
           <button type="button" className="btn-primary" onClick={() => setEditing(null)}>

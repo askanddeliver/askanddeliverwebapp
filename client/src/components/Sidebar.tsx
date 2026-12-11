@@ -68,7 +68,7 @@ const navSections: NavSection[] = [
       { to: '/reports/saved', label: 'Saved reports', icon: Library },
       { to: '/invoices', label: 'Invoices', icon: Receipt },
       { to: '/expenses', label: 'Expenses', icon: CircleDollarSign },
-      { to: '/payroll', label: 'Payroll', icon: Wallet },
+      { to: '/payroll', label: 'Pay stubs', icon: Wallet },
     ],
   },
   {

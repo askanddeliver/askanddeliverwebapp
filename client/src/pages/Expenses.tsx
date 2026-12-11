@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleDollarSign, ChevronLeft, ChevronRight, Download } from 'lucide-react';
-import { expensesApi } from '../services/api';
+import { clientsApi, expensesApi, usersApi } from '../services/api';
 import type {
   BusinessExpense,
+  Client,
   ExpenseCategory,
   ExpenseMileageBand,
   ExpenseSubscription,
   ExpenseSummary,
+  OutsideIncome,
   RetirementContribution,
+  User,
 } from '../types';
 import { formatCurrency } from '../utils/calculations';
+import { ContractorSection } from '../components/expenses/ContractorSection';
 import { ExpenseFormModal } from '../components/expenses/ExpenseFormModal';
 import { HomeOfficeSection } from '../components/expenses/HomeOfficeSection';
+import { OutsideCashSection } from '../components/expenses/OutsideCashSection';
 import { MileageSection } from '../components/expenses/MileageSection';
 import { RetirementSection } from '../components/expenses/RetirementSection';
 import { SubscriptionSection } from '../components/expenses/SubscriptionSection';
@@ -31,6 +36,9 @@ function Expenses() {
   const [expenses, setExpenses] = useState<BusinessExpense[]>([]);
   const [subscriptions, setSubscriptions] = useState<ExpenseSubscription[]>([]);
   const [contributions, setContributions] = useState<RetirementContribution[]>([]);
+  const [outsideCash, setOutsideCash] = useState<OutsideIncome[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [team, setTeam] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [costEditor, setCostEditor] = useState<BusinessExpense | null | undefined>(undefined);
@@ -39,6 +47,7 @@ function Expenses() {
   const [savingBands, setSavingBands] = useState(false);
   const [savingSqft, setSavingSqft] = useState(false);
   const [savingTargets, setSavingTargets] = useState(false);
+  const [savingThreshold, setSavingThreshold] = useState(false);
 
   const requestRef = useRef(0);
 
@@ -47,17 +56,23 @@ function Expenses() {
     const query = expenseYearQuery(year);
     setError(null);
     try {
-      const [summaryRes, expenseRes, subscriptionRes, retirementRes] = await Promise.all([
+      const [summaryRes, expenseRes, subscriptionRes, retirementRes, cashRes, clientRes, userRes] = await Promise.all([
         expensesApi.summary(query),
         expensesApi.list({ startDate: query.startDate, endDate: query.endDate }),
         expensesApi.listSubscriptions(),
         expensesApi.listRetirement({ startDate: query.startDate, endDate: query.endDate }),
+        expensesApi.listOutsideCash({ startDate: query.startDate, endDate: query.endDate }),
+        clientsApi.getAll(),
+        usersApi.getAll(),
       ]);
       if (requestId !== requestRef.current) return;
       setSummary(summaryRes.data);
       setExpenses(expenseRes.data || []);
       setSubscriptions(subscriptionRes.data || []);
       setContributions(retirementRes.data || []);
+      setOutsideCash(cashRes.data || []);
+      setClients(clientRes.data || []);
+      setTeam((userRes.data || []).filter((person) => person.role === 'admin' || person.role === 'member'));
       setSetAsideDraft(
         summaryRes.data.settings.setAsidePercent == null
           ? ''
@@ -167,6 +182,8 @@ function Expenses() {
             }}
           />
 
+          <OutsideCashSection year={year} rows={outsideCash} onChanged={() => void load()} />
+
           <SubscriptionSection
             key={`subs-${year}`}
             year={year}
@@ -218,6 +235,14 @@ function Expenses() {
                           <td className="py-2 pr-3">
                             <div className="text-gray-900">{cost.description}</div>
                             {cost.vendor && <div className="text-xs text-gray-500">{cost.vendor}</div>}
+                            {cost.countsToward1099 && <div className="text-xs text-gray-500">Counts toward a 1099</div>}
+                            {cost.reimbursedClientId && (
+                              <div className="text-xs text-gray-500">
+                                Reimbursed · {clients.find((client) => client._id === cost.reimbursedClientId)?.company
+                                  || clients.find((client) => client._id === cost.reimbursedClientId)?.name
+                                  || 'Client'}
+                              </div>
+                            )}
                             {cost.receiptUrl && (
                               <a href={cost.receiptUrl} target="_blank" rel="noreferrer" className="text-xs link">
                                 {cost.receiptOriginalName || 'Receipt'}
@@ -271,6 +296,17 @@ function Expenses() {
             }
           />
 
+          <ContractorSection
+            key={`1099-${year}-${summary.settings.form1099ThresholdSource}`}
+            year={year}
+            summary={summary}
+            onChanged={() => void load()}
+            saving={savingThreshold}
+            onSaveThreshold={(amount) =>
+              saveSettings({ year, form1099Threshold: amount }, setSavingThreshold)
+            }
+          />
+
           <RetirementSection
             key={`retire-${year}`}
             year={year}
@@ -289,6 +325,8 @@ function Expenses() {
         <ExpenseFormModal
           title={costEditor ? 'Edit cost' : 'Add cost'}
           initial={costEditor}
+          clients={clients}
+          team={team}
           onClose={() => {
             setCostEditor(undefined);
             void load();

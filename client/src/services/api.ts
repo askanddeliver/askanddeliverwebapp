@@ -66,6 +66,7 @@ import type {
   ExpenseSummary,
   ExpenseSettingsUpdate,
   RetirementContribution,
+  OutsideIncome,
   ExpenseCategory,
   TravelKind,
   HomeOfficeTreatment,
@@ -200,7 +201,7 @@ export const usersApi = {
     api.post<User>('/users/invite-client', { email, clientId }),
   update: (
     id: string,
-    data: Partial<Pick<User, 'role' | 'status' | 'earnedRates'>> & {
+    data: Partial<Pick<User, 'role' | 'status' | 'earnedRates' | 'w9OnFile'>> & {
       payoutPreference?: User['payoutPreference'] | null;
     }
   ) =>
@@ -954,6 +955,9 @@ export interface ExpenseWritePayload {
   miles?: number;
   mileageFrom?: string;
   mileageTo?: string;
+  countsToward1099?: boolean;
+  payeeAuth0Id?: string;
+  reimbursedClientId?: string;
 }
 
 export interface SubscriptionWritePayload {
@@ -1004,6 +1008,15 @@ export const expensesApi = {
     data: Partial<{ date: string; amount: number; account: RetirementAccount; notes?: string }>
   ) => api.put<RetirementContribution>(`/expenses/retirement/${id}`, data),
   deleteRetirement: (id: string) => api.delete(`/expenses/retirement/${id}`),
+  listOutsideCash: (params?: { startDate?: string; endDate?: string }) =>
+    api.get<OutsideIncome[]>('/expenses/outside-cash', { params }),
+  createOutsideCash: (data: { date: string; amount: number; description: string; payer?: string }) =>
+    api.post<OutsideIncome>('/expenses/outside-cash', data),
+  updateOutsideCash: (
+    id: string,
+    data: Partial<{ date: string; amount: number; description: string; payer?: string }>
+  ) => api.put<OutsideIncome>(`/expenses/outside-cash/${id}`, data),
+  deleteOutsideCash: (id: string) => api.delete(`/expenses/outside-cash/${id}`),
   updateSettings: (data: ExpenseSettingsUpdate) => api.put('/expenses/settings', data),
 };
 

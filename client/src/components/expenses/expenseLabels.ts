@@ -89,7 +89,13 @@ export function downloadExpenseCsv(summary: ExpenseSummary): void {
     'amount',
     'deductible percent',
     'deductible amount',
+    'schedule C hint',
     'source',
+    'miles',
+    'from',
+    'to',
+    'counts toward 1099',
+    'reimbursed client',
   ];
   const lines = [...summary.lines].sort((a, b) => a.localDate.localeCompare(b.localDate) || a.vendor.localeCompare(b.vendor));
   const rows = lines.map((line) => [
@@ -100,9 +106,23 @@ export function downloadExpenseCsv(summary: ExpenseSummary): void {
     line.amount.toFixed(2),
     line.deductiblePercent.toFixed(2),
     line.deductibleAmount.toFixed(2),
+    line.scheduleCHint,
     line.source,
+    line.miles != null ? String(line.miles) : '',
+    line.mileageFrom || '',
+    line.mileageTo || '',
+    line.countsToward1099 ? 'yes' : '',
+    line.reimbursedClientName || '',
   ]);
-  const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
+  const cashHeader = ['outside cash', 'date', 'payer', 'description', 'amount'];
+  const cashRows = summary.outsideCash.lines.map((line) => [
+    '',
+    line.localDate,
+    line.payer,
+    line.description,
+    line.amount.toFixed(2),
+  ]);
+  const csv = [header, ...rows, [], cashHeader, ...cashRows].map((row) => row.map(csvCell).join(',')).join('\n');
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

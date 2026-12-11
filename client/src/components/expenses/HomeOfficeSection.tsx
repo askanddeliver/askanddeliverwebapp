@@ -75,6 +75,8 @@ export function HomeOfficeSection({
         </button>
       </div>
 
+      <HomeOfficeComparison summary={summary} />
+
       {empty ? (
         <p className="text-sm text-gray-500">
           No home office costs in {year}. Add internet or insurance as monthly, a once-a-year bill as annual, and a repair as one time.
@@ -215,6 +217,27 @@ export function HomeOfficeSection({
         />
       )}
     </section>
+  );
+}
+
+function HomeOfficeComparison({ summary }: { summary: ExpenseSummary }) {
+  const office = summary.settings.officeSquareFeet;
+  const comparison = summary.homeOffice;
+  return (
+    <div className="mb-4 rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-700">
+      {comparison.simplifiedAmount == null ? (
+        <p>Enter office square feet to compare the simplified method, $5 per square foot, capped at 300.</p>
+      ) : (
+        <p>
+          Simplified method would be {formatCurrency(comparison.simplifiedAmount)} ($5 × {comparison.simplifiedSquareFeet} sq ft
+          {office != null && office > 300 ? ', capped at 300' : ''}). Indirect costs this year deduct {formatCurrency(comparison.indirectDeductible)}.
+          {comparison.directDeductible > 0
+            ? ` Direct costs deduct ${formatCurrency(comparison.directDeductible)} in full.`
+            : ''}{' '}
+          This comparison does not change the deductible total.
+        </p>
+      )}
+    </div>
   );
 }
 

@@ -75,6 +75,34 @@ export const RETIREMENT_ACCOUNT_LABELS: Record<RetirementAccount, string> = {
 
 export const TEAM_PAYOUT_CATEGORY = 'TEAM_PAYOUT';
 
+/** Worksheet labels for a preparer. Not a filed return. */
+export const SCHEDULE_C_HINTS: Record<string, string> = {
+  ADVERTISING: 'Schedule C line 8',
+  MILEAGE: 'Schedule C line 9',
+  TEAM_PAYOUT: 'Schedule C line 11',
+  INSURANCE: 'Schedule C line 15',
+  PROFESSIONAL_SERVICES: 'Schedule C line 17',
+  SOFTWARE: 'Schedule C line 18 or 27a',
+  SUPPLIES: 'Schedule C line 22',
+  EQUIPMENT: 'Schedule C line 22 or Form 4562',
+  TRAVEL: 'Schedule C line 24a',
+  MEALS: 'Schedule C line 24b',
+  PHONE_INTERNET: 'Schedule C line 25',
+  PAYMENT_FEES: 'Schedule C line 27a',
+  EDUCATION: 'Schedule C line 27a',
+  OTHER: 'Schedule C line 27a',
+  HOME_OFFICE: 'Form 8829 and Schedule C line 30',
+};
+
+export function scheduleCHint(category: string): string {
+  return SCHEDULE_C_HINTS[category] ?? '';
+}
+
+/** 1099-NEC reporting threshold. 2026 and later default to $2,000; earlier years stay at $600. */
+export function default1099Threshold(year: number): number {
+  return year >= 2026 ? 2000 : 600;
+}
+
 export function isExpenseCategory(value: unknown): value is ExpenseCategory {
   return typeof value === 'string' && (EXPENSE_CATEGORIES as readonly string[]).includes(value);
 }

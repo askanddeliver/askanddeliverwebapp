@@ -459,7 +459,7 @@ router.put(
       throw createError('User not in your workspace', 403);
     }
 
-    const { role, status, earnedRates, payoutPreference: payoutBody } = req.body;
+    const { role, status, earnedRates, payoutPreference: payoutBody, w9OnFile } = req.body;
     const update: Record<string, unknown> = {};
     const unset: Record<string, number> = {};
 
@@ -486,6 +486,12 @@ router.put(
         throw createError('earnedRates must be an object', 400);
       }
       update.earnedRates = earnedRates;
+    }
+    if (w9OnFile !== undefined) {
+      if (targetUser.role === 'client' || role === 'client') {
+        throw createError('A client portal user does not keep a W-9 here', 400);
+      }
+      update.w9OnFile = w9OnFile === true;
     }
     if (payoutBody !== undefined) {
       const parsed = parsePayoutPreference(payoutBody);

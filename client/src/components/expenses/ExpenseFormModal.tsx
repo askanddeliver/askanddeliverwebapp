@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { expensesApi } from '../../services/api';
-import type { BusinessExpense, ExpenseCategory, ExpenseSubscription, HomeOfficeTreatment, TravelKind } from '../../types';
+import type { BusinessExpense, Client, ExpenseCategory, ExpenseSubscription, HomeOfficeTreatment, TravelKind, User } from '../../types';
 import { toUTCStartOfDay } from '../../utils/calculations';
 import { ExpenseModal } from './ExpenseModal';
 import {
@@ -22,6 +22,8 @@ interface ExpenseFormModalProps {
   initialSubscription?: ExpenseSubscription | null;
   lockedCategory?: ExpenseCategory;
   defaultCategory?: ExpenseCategory;
+  clients?: Client[];
+  team?: User[];
   onClose: () => void;
   onSaved: () => void;
 }
@@ -32,6 +34,8 @@ export function ExpenseFormModal({
   initialSubscription,
   lockedCategory,
   defaultCategory = 'SOFTWARE',
+  clients = [],
+  team = [],
   onClose,
   onSaved,
 }: ExpenseFormModalProps) {
@@ -64,6 +68,9 @@ export function ExpenseFormModal({
   const [cadence, setCadence] = useState<HomeCadence>(initialSubscription?.cadence || 'ONE_TIME');
   const [billMonth, setBillMonth] = useState(String(initialSubscription?.billMonth || new Date().getMonth() + 1));
   const [endDate, setEndDate] = useState(toDateInputValue(initialSubscription?.endDate));
+  const [countsToward1099, setCountsToward1099] = useState(initial?.countsToward1099 === true);
+  const [payeeAuth0Id, setPayeeAuth0Id] = useState(initial?.payeeAuth0Id || '');
+  const [reimbursedClientId, setReimbursedClientId] = useState(initial?.reimbursedClientId || '');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [recordId, setRecordId] = useState(initial?._id ?? '');
   const [subscriptionId, setSubscriptionId] = useState(initialSubscription?._id ?? '');
@@ -95,7 +102,13 @@ export function ExpenseFormModal({
     }
     const parsedPercent = Number(percent);
     if (!Number.isFinite(parsedPercent) || parsedPercent < 0 || parsedPercent > 100) {
-      setError('Deductible percent must be between 0 and 100.');
+      setError(category === 'PHONE_INTERNET'
+        ? 'Business use must be between 0 and 100.'
+        : 'Deductible percent must be between 0 and 100.');
+      return;
+    }
+    if (countsToward1099 && category !== 'MILEAGE' && lockedCategory !== 'HOME_OFFICE' && !vendor.trim()) {
+      setError('A 1099 payee needs a vendor name.');
       return;
     }
 
@@ -146,6 +159,7 @@ export function ExpenseFormModal({
         return;
       }
 
+      const trackPayee = category !== 'MILEAGE' && category !== 'HOME_OFFICE';
       const payload = {
         date: toUTCStartOfDay(date),
         amount: parsedAmount,
@@ -155,6 +169,9 @@ export function ExpenseFormModal({
         deductiblePercent: parsedPercent,
         travelKind: category === 'TRAVEL' ? travelKind : undefined,
         homeOfficeTreatment: category === 'HOME_OFFICE' ? treatment : undefined,
+        countsToward1099: trackPayee && countsToward1099,
+        payeeAuth0Id: trackPayee && countsToward1099 ? payeeAuth0Id : '',
+        reimbursedClientId: trackPayee ? reimbursedClientId : '',
       };
       let id = recordId;
       if (id) {
@@ -329,7 +346,7 @@ export function ExpenseFormModal({
               ))}
             </select>
             <span className="mt-1 block text-xs font-normal text-gray-500">
-              Indirect costs are multiplied by the office’s share of the home. Direct costs count in full.
+              Indirect costs are multiplied by the office’s share of the home. Direct costs count in full. Phone and internet use their own business-use share under Phone and internet.
             </span>
           </label>
         )}
@@ -348,7 +365,7 @@ export function ExpenseFormModal({
           />
         </label>
         <label className="block text-sm font-medium text-gray-700">
-          Deductible percent
+          {category === 'PHONE_INTERNET' ? 'Business use' : 'Deductible percent'}
           <input
             type="number"
             min="0"
@@ -361,12 +378,77 @@ export function ExpenseFormModal({
               setPercent(e.target.value);
             }}
           />
+          {category === 'PHONE_INTERNET' && (
+            <span className="mt-1 block text-xs font-normal text-gray-500">
+              Share of this bill that is business. This is separate from the home-office square-footage share.
+            </span>
+          )}
           {category === 'MEALS' && (
             <span className="mt-1 block text-xs font-normal text-gray-500">
               Meals start at 50%. Change the percent when this cost is different.
             </span>
           )}
         </label>
+        {category !== 'MILEAGE' && category !== 'HOME_OFFICE' && (
+          <>
+            <label className="flex items-start gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={countsToward1099}
+                onChange={(e) => setCountsToward1099(e.target.checked)}
+              />
+              <span>
+                Counts toward a 1099
+                <span className="mt-1 block text-xs font-normal text-gray-500">
+                  Adds this payment to the payee’s year total, next to paid pay stubs. The vendor is the payee.
+                </span>
+              </span>
+            </label>
+            {countsToward1099 && team.filter((person) => person.role === 'admin' || person.role === 'member').length > 0 && (
+              <label className="block text-sm font-medium text-gray-700">
+                Team member
+                <select
+                  className="input mt-1"
+                  value={payeeAuth0Id}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setPayeeAuth0Id(next);
+                    const person = team.find((member) => member.auth0Id === next);
+                    if (person && !vendor.trim()) setVendor(person.name);
+                  }}
+                >
+                  <option value="">Not on the team</option>
+                  {team
+                    .filter((person) => person.role === 'admin' || person.role === 'member')
+                    .map((person) => (
+                      <option key={person.auth0Id} value={person.auth0Id}>
+                        {person.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            <label className="block text-sm font-medium text-gray-700">
+              Client paying this back
+              <select
+                className="input mt-1"
+                value={reimbursedClientId}
+                onChange={(e) => setReimbursedClientId(e.target.value)}
+              >
+                <option value="">Not reimbursed</option>
+                {clients.map((client) => (
+                  <option key={client._id} value={client._id}>
+                    {client.company || client.name}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs font-normal text-gray-500">
+                The cost stays in this ledger. The repayment also has to be in cash collected.
+              </span>
+            </label>
+          </>
+        )}
         {!repeatingHome && (
         <label className="block text-sm font-medium text-gray-700">
           Receipt

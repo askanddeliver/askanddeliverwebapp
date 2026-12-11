@@ -97,6 +97,7 @@ function Users() {
     status?: User['status'];
     earnedRates?: Record<string, number>;
     payoutPreference?: User['payoutPreference'] | null;
+    w9OnFile?: boolean;
   }) => {
     if (!editingUser) return;
     try {

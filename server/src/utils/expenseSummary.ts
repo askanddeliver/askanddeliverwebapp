@@ -2,6 +2,8 @@ import {
   EXPENSE_CATEGORY_LABELS,
   RETIREMENT_ACCOUNT_LABELS,
   TEAM_PAYOUT_CATEGORY,
+  default1099Threshold,
+  scheduleCHint,
   type ExpenseCategory,
   type HomeOfficeTreatment,
   type RetirementAccount,
@@ -38,6 +40,9 @@ export function defaultMileageBands(year: number): MileageBand[] {
   }
   return [];
 }
+
+export const SIMPLIFIED_HOME_OFFICE_RATE = 5;
+export const SIMPLIFIED_HOME_OFFICE_SQFT_CAP = 300;
 
 export function roundMoney(n: number): number {
   if (!Number.isFinite(n)) return 0;
@@ -113,6 +118,12 @@ export interface SummaryExpenseInput {
   travelKind?: TravelKind;
   homeOfficeTreatment?: HomeOfficeTreatment;
   miles?: number;
+  mileageFrom?: string;
+  mileageTo?: string;
+  countsToward1099?: boolean;
+  payeeAuth0Id?: string;
+  reimbursedClientId?: string;
+  reimbursedClientName?: string;
 }
 
 export interface SummaryOverrideInput {
@@ -153,7 +164,23 @@ export interface SummaryStubInput {
   totalEarned: number;
   paidAt: Date;
   payeeName: string;
+  payeeAuth0Id?: string;
   invoiceNumber?: string;
+}
+
+export interface SummaryOutsideCashInput {
+  _id: string;
+  date: Date;
+  amount: number;
+  description: string;
+  payer?: string;
+}
+
+export interface SummaryPayeeInput {
+  _id: string;
+  auth0Id: string;
+  name: string;
+  w9OnFile?: boolean;
 }
 
 export interface YearSettingsInput {
@@ -161,6 +188,7 @@ export interface YearSettingsInput {
   officeSquareFeet?: number | null;
   mileageBands?: MileageBand[] | null;
   setAsidePercent?: number | null;
+  form1099Threshold?: number | null;
   retirementTargets?: {
     solo401kEmployee?: number | null;
     solo401kEmployer?: number | null;
@@ -170,7 +198,7 @@ export interface YearSettingsInput {
 
 export interface ExpenseSummaryLine {
   id: string;
-  source: 'manual' | 'subscription' | 'mileage' | 'payroll';
+  source: 'manual' | 'subscription' | 'mileage' | 'pay_stub';
   localDate: string;
   month: number;
   category: string;
@@ -180,9 +208,14 @@ export interface ExpenseSummaryLine {
   amount: number;
   deductiblePercent: number;
   deductibleAmount: number;
+  scheduleCHint: string;
   travelKind?: TravelKind;
   homeOfficeTreatment?: HomeOfficeTreatment;
   miles?: number;
+  mileageFrom?: string;
+  mileageTo?: string;
+  countsToward1099?: boolean;
+  reimbursedClientName?: string;
   subscriptionId?: string;
   expenseId?: string;
 }
@@ -204,6 +237,33 @@ export interface ExpenseCategoryTotal {
   label: string;
   amount: number;
   deductible: number;
+  scheduleCHint: string;
+}
+
+export interface OutsideCashLine {
+  id: string;
+  localDate: string;
+  month: number;
+  amount: number;
+  description: string;
+  payer: string;
+}
+
+export interface ContractorRollup {
+  key: string;
+  name: string;
+  userId?: string;
+  auth0Id?: string;
+  paid: number;
+  w9OnFile: boolean | null;
+  needs1099: boolean;
+}
+
+export interface HomeOfficeComparison {
+  indirectDeductible: number;
+  directDeductible: number;
+  simplifiedSquareFeet: number | null;
+  simplifiedAmount: number | null;
 }
 
 export interface SubscriptionMonthState {
@@ -222,6 +282,8 @@ export interface ExpenseYearSettingsView {
   mileageBands: MileageBand[];
   mileageRateSource: 'default' | 'saved' | 'missing';
   setAsidePercent: number | null;
+  form1099Threshold: number;
+  form1099ThresholdSource: 'default' | 'saved';
   retirementTargets: RetirementTargetAmounts;
   persisted: boolean;
 }
@@ -240,6 +302,9 @@ export interface ExpenseSummary {
   byCategory: ExpenseCategoryTotal[];
   lines: ExpenseSummaryLine[];
   subscriptionMonths: SubscriptionMonthState[];
+  outsideCash: { total: number; lines: OutsideCashLine[] };
+  contractors: ContractorRollup[];
+  homeOffice: HomeOfficeComparison;
   retirement: {
     targets: RetirementTargetAmounts;
     loggedByAccount: { account: RetirementAccount; label: string; amount: number }[];
@@ -300,6 +365,78 @@ interface IncomeEvent {
   amount: number;
 }
 
+function normalizePayeeName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function buildContractors(
+  year: number,
+  timeZone: string,
+  threshold: number,
+  expenses: SummaryExpenseInput[],
+  stubs: SummaryStubInput[],
+  payees: SummaryPayeeInput[]
+): ContractorRollup[] {
+  const byAuth = new Map(payees.map((payee) => [payee.auth0Id, payee]));
+  const byName = new Map<string, SummaryPayeeInput[]>();
+  for (const payee of payees) {
+    const key = normalizePayeeName(payee.name);
+    if (!key) continue;
+    const list = byName.get(key) ?? [];
+    list.push(payee);
+    byName.set(key, list);
+  }
+
+  const buckets = new Map<string, ContractorRollup>();
+  const add = (key: string, name: string, amount: number, person?: SummaryPayeeInput) => {
+    const current = buckets.get(key) ?? {
+      key,
+      name: person?.name || name,
+      userId: person?._id,
+      auth0Id: person?.auth0Id,
+      paid: 0,
+      w9OnFile: person ? person.w9OnFile === true : null,
+      needs1099: false,
+    };
+    current.paid = roundMoney(current.paid + amount);
+    if (person) {
+      current.userId = person._id;
+      current.auth0Id = person.auth0Id;
+      current.name = person.name || current.name;
+      current.w9OnFile = person.w9OnFile === true;
+    }
+    buckets.set(key, current);
+  };
+
+  for (const stub of stubs) {
+    const parts = zonedYmd(stub.paidAt, timeZone);
+    if (parts.year !== year) continue;
+    const person = stub.payeeAuth0Id ? byAuth.get(stub.payeeAuth0Id) : undefined;
+    const name = person?.name || stub.payeeName || 'Team member';
+    const key = person ? `user:${person.auth0Id}` : `name:${normalizePayeeName(name) || stub._id}`;
+    add(key, name, stub.totalEarned || 0, person);
+  }
+
+  for (const expense of expenses) {
+    if (!expense.countsToward1099) continue;
+    const parts = zonedYmd(expense.date, timeZone);
+    if (parts.year !== year) continue;
+    let person = expense.payeeAuth0Id ? byAuth.get(expense.payeeAuth0Id) : undefined;
+    const label = person?.name || expense.vendor || expense.description || 'Payee';
+    if (!person) {
+      const matches = byName.get(normalizePayeeName(label)) ?? [];
+      if (matches.length === 1) person = matches[0];
+    }
+    const key = person ? `user:${person.auth0Id}` : `name:${normalizePayeeName(label) || expense._id}`;
+    add(key, label, expense.amount, person);
+  }
+
+  return [...buckets.values()]
+    .filter((row) => row.paid > 0)
+    .map((row) => ({ ...row, needs1099: row.paid >= threshold }))
+    .sort((a, b) => b.paid - a.paid || a.name.localeCompare(b.name));
+}
+
 function sumInMonths(events: { month: number; amount: number }[], months: number[]): number {
   return roundMoney(
     events.reduce((sum, event) => (months.includes(event.month) ? sum + event.amount : sum), 0)
@@ -314,6 +451,8 @@ export function buildExpenseSummary(input: {
   retirement: SummaryRetirementInput[];
   invoices: SummaryInvoiceInput[];
   stubs: SummaryStubInput[];
+  outsideCash: SummaryOutsideCashInput[];
+  payees: SummaryPayeeInput[];
   settings: YearSettingsInput | null;
   paidInvoicesMissingPaidAt: number;
   payStubsMissingPaidAt: number;
@@ -369,7 +508,10 @@ export function buildExpenseSummary(input: {
         amount,
         deductiblePercent: expense.deductiblePercent,
         deductibleAmount,
+        scheduleCHint: scheduleCHint(expense.category),
         miles,
+        mileageFrom: expense.mileageFrom || '',
+        mileageTo: expense.mileageTo || '',
         expenseId: expense._id,
       });
       continue;
@@ -399,8 +541,11 @@ export function buildExpenseSummary(input: {
       amount: roundMoney(expense.amount),
       deductiblePercent,
       deductibleAmount,
+      scheduleCHint: scheduleCHint(expense.category),
       travelKind: expense.travelKind,
       homeOfficeTreatment: expense.homeOfficeTreatment,
+      countsToward1099: expense.countsToward1099 === true,
+      reimbursedClientName: expense.reimbursedClientName || '',
       expenseId: expense._id,
     });
   }
@@ -469,6 +614,7 @@ export function buildExpenseSummary(input: {
         amount: roundMoney(amount),
         deductiblePercent,
         deductibleAmount,
+        scheduleCHint: scheduleCHint(sub.category),
         homeOfficeTreatment: sub.homeOfficeTreatment,
         subscriptionId: sub._id,
       });
@@ -481,8 +627,8 @@ export function buildExpenseSummary(input: {
     const amount = roundMoney(stub.totalEarned || 0);
     const number = stub.invoiceNumber ? `Pay stub ${stub.invoiceNumber}` : 'Pay stub';
     lines.push({
-      id: `payroll:${stub._id}`,
-      source: 'payroll',
+      id: `pay_stub:${stub._id}`,
+      source: 'pay_stub',
       localDate: localDateString(parts.year, parts.month, parts.day),
       month: parts.month,
       category: TEAM_PAYOUT_CATEGORY,
@@ -492,6 +638,21 @@ export function buildExpenseSummary(input: {
       amount,
       deductiblePercent: 100,
       deductibleAmount: amount,
+      scheduleCHint: scheduleCHint(TEAM_PAYOUT_CATEGORY),
+    });
+  }
+
+  const outsideCashLines: OutsideCashLine[] = [];
+  for (const cash of input.outsideCash) {
+    const parts = zonedYmd(cash.date, timeZone);
+    if (parts.year !== year) continue;
+    outsideCashLines.push({
+      id: cash._id,
+      localDate: localDateString(parts.year, parts.month, parts.day),
+      month: parts.month,
+      amount: roundMoney(cash.amount),
+      description: cash.description,
+      payer: cash.payer || '',
     });
   }
 
@@ -500,6 +661,9 @@ export function buildExpenseSummary(input: {
     const parts = zonedYmd(invoice.paidAt, timeZone);
     if (parts.year !== year) continue;
     income.push({ month: parts.month, amount: roundMoney(invoice.total || 0) });
+  }
+  for (const cash of outsideCashLines) {
+    income.push({ month: cash.month, amount: cash.amount });
   }
 
   const deductibleEvents = lines.map((line) => ({
@@ -556,6 +720,7 @@ export function buildExpenseSummary(input: {
       label: line.categoryLabel,
       amount: 0,
       deductible: 0,
+      scheduleCHint: line.scheduleCHint,
     };
     current.amount = roundMoney(current.amount + line.amount);
     current.deductible = roundMoney(current.deductible + line.deductibleAmount);
@@ -604,6 +769,28 @@ export function buildExpenseSummary(input: {
   if (mileageMissingRate) {
     warnings.push('Enter a mileage rate for this year to deduct recorded trips.');
   }
+  if (lines.some((line) => line.reimbursedClientName)) {
+    warnings.push('Some costs are tagged as paid back by a client. Those repayments need to be in cash collected.');
+  }
+
+  const form1099ThresholdSource = input.settings?.form1099Threshold == null ? 'default' : 'saved';
+  const form1099Threshold = input.settings?.form1099Threshold == null
+    ? default1099Threshold(year)
+    : input.settings.form1099Threshold;
+
+  let indirectDeductible = 0;
+  let directDeductible = 0;
+  for (const line of lines) {
+    if (line.category !== 'HOME_OFFICE') continue;
+    if (line.homeOfficeTreatment === 'DIRECT') directDeductible = roundMoney(directDeductible + line.deductibleAmount);
+    else indirectDeductible = roundMoney(indirectDeductible + line.deductibleAmount);
+  }
+  const simplifiedSquareFeet = officeSquareFeet == null
+    ? null
+    : Math.min(officeSquareFeet, SIMPLIFIED_HOME_OFFICE_SQFT_CAP);
+  const simplifiedAmount = simplifiedSquareFeet == null
+    ? null
+    : roundMoney(simplifiedSquareFeet * SIMPLIFIED_HOME_OFFICE_RATE);
 
   return {
     year,
@@ -616,6 +803,8 @@ export function buildExpenseSummary(input: {
       mileageBands,
       mileageRateSource,
       setAsidePercent,
+      form1099Threshold,
+      form1099ThresholdSource,
       retirementTargets: targets,
       persisted,
     },
@@ -629,6 +818,17 @@ export function buildExpenseSummary(input: {
     byCategory,
     lines,
     subscriptionMonths,
+    outsideCash: {
+      total: roundMoney(outsideCashLines.reduce((sum, line) => sum + line.amount, 0)),
+      lines: outsideCashLines,
+    },
+    contractors: buildContractors(year, timeZone, form1099Threshold, input.expenses, input.stubs, input.payees),
+    homeOffice: {
+      indirectDeductible,
+      directDeductible,
+      simplifiedSquareFeet,
+      simplifiedAmount,
+    },
     retirement: {
       targets,
       loggedByAccount,

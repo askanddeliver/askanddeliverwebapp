@@ -59,6 +59,8 @@ export interface IUser extends Document {
   bio?: string;
   /** How this person wants to be paid (handle/email — not bank account numbers). */
   payoutPreference?: IUserPayoutPreference;
+  /** Contractor W-9 is on file. Does not apply to client-portal users. */
+  w9OnFile?: boolean;
   earnedRates?: Record<string, number>;
   notificationPreferences?: IUserNotificationPreferences;
   /** projectId hex → last time this user loaded that project's message thread */
@@ -146,6 +148,7 @@ const userSchema = new Schema<IUser>(
       handle: { type: String, trim: true },
       notes: { type: String, trim: true },
     },
+    w9OnFile: { type: Boolean, default: false },
     earnedRates: {
       type: Schema.Types.Mixed,
       default: {},

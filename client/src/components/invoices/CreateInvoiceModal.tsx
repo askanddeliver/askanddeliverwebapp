@@ -170,7 +170,7 @@ export function CreateInvoiceModal({
     : isDataReport
       ? 'Snapshot of this slice in the Reports library'
       : isPayStub
-        ? 'Earned rates × hours for one member. Files in Payroll.'
+        ? 'Earned rates × hours for one member. Files in Pay stubs.'
         : isRetainerFeeInvoice
           ? 'Prepaid monthly fee — files under Invoices (payment link available)'
           : 'Save as a draft invoice record';

@@ -752,7 +752,7 @@ function Reports() {
               type="button"
               onClick={() => openSaveModal('PAY_STUB')}
               disabled={!canSavePayStub}
-              title={payStubBlockedReason || 'Save an earned-only stub to Payroll'}
+              title={payStubBlockedReason || 'Save an earned-only stub to Pay stubs'}
               className="btn-secondary disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Save pay stub
@@ -768,7 +768,7 @@ function Reports() {
               onClick={() => navigate('/payroll')}
               className="text-primary-700 underline underline-offset-2"
             >
-              Payroll
+              Pay stubs
             </button>
             .
           </p>

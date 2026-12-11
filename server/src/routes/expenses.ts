@@ -11,13 +11,17 @@ import {
 import { asyncHandler, createError } from '../middleware/errorHandler';
 import {
   BusinessExpense,
+  Client,
   ExpenseSubscription,
   ExpenseYearSettings,
-  RetirementContribution,
   Invoice,
+  OutsideIncome,
+  RetirementContribution,
+  User,
 } from '../models';
 import { payableDocumentKindMatch } from '../utils/invoiceKinds';
 import { parseDateStart } from '../utils/calculations';
+import { clientPrimaryName } from '../utils/clientDisplay';
 import {
   defaultDeductiblePercent,
   isExpenseCategory,
@@ -271,6 +275,56 @@ function applyExpenseFields(
   expense.status = 'RECORDED';
 }
 
+async function applyLinkedFields(
+  expense: InstanceType<typeof BusinessExpense>,
+  body: Record<string, unknown>,
+  partial: boolean,
+  userId: string
+) {
+  if (body.countsToward1099 !== undefined || !partial) {
+    expense.countsToward1099 = body.countsToward1099 === true;
+  }
+  if (!expense.countsToward1099) {
+    expense.payeeAuth0Id = undefined;
+  } else if (body.payeeAuth0Id !== undefined || !partial) {
+    const payeeAuth0Id = optionalText(body.payeeAuth0Id, 'Payee', 200);
+    if (!payeeAuth0Id) {
+      expense.payeeAuth0Id = undefined;
+    } else {
+      const member = await User.findOne({
+        auth0Id: payeeAuth0Id,
+        role: { $in: ['admin', 'member'] },
+        $or: [{ auth0Id: userId }, { workspaceOwnerId: userId }],
+      }).select('_id');
+      if (!member) throw createError('Payee is not on this team', 400);
+      expense.payeeAuth0Id = payeeAuth0Id;
+    }
+  }
+  if (expense.category === 'MILEAGE' || expense.category === 'HOME_OFFICE') {
+    expense.countsToward1099 = false;
+    expense.payeeAuth0Id = undefined;
+  }
+  if (expense.countsToward1099 && !expense.vendor?.trim()) {
+    throw createError('A 1099 payee needs a vendor name', 400);
+  }
+
+  if (body.reimbursedClientId !== undefined || !partial) {
+    const raw = body.reimbursedClientId;
+    if (raw == null || raw === '') {
+      expense.reimbursedClientId = undefined;
+    } else {
+      const id = String(raw);
+      if (!mongoose.Types.ObjectId.isValid(id)) throw createError('Client is invalid', 400);
+      const client = await Client.findOne({ _id: id, userId }).select('_id');
+      if (!client) throw createError('Client not found', 404);
+      expense.reimbursedClientId = client._id;
+    }
+  }
+  if (expense.category === 'MILEAGE') {
+    expense.reimbursedClientId = undefined;
+  }
+}
+
 function subscriptionFields(body: Record<string, unknown>, partial: boolean, current?: InstanceType<typeof ExpenseSubscription>) {
   const vendor = body.vendor !== undefined || !partial
     ? requireText(body.vendor, 'Vendor', 200)
@@ -369,7 +423,7 @@ router.get(
     const { userId } = await requireWorkspace(req);
     const { start, end, year, timeZone } = summaryDateRange(req.query as Record<string, unknown>);
 
-    const [expenses, subscriptions, retirement, invoices, stubs, settings, paidInvoicesMissingPaidAt, payStubsMissingPaidAt] =
+    const [expenses, subscriptions, retirement, invoices, stubs, outsideCash, payees, clients, settings, paidInvoicesMissingPaidAt, payStubsMissingPaidAt] =
       await Promise.all([
         BusinessExpense.find({
           userId,
@@ -394,6 +448,14 @@ router.get(
         })
           .select('totalEarned payout invoiceNumber clientInfo.name')
           .lean(),
+        OutsideIncome.find({ userId, date: { $gte: start, $lte: end } }).lean(),
+        User.find({
+          role: { $in: ['admin', 'member'] },
+          $or: [{ auth0Id: userId }, { workspaceOwnerId: userId }],
+        })
+          .select('auth0Id name w9OnFile')
+          .lean(),
+        Client.find({ userId }).select('name company').lean(),
         ExpenseYearSettings.findOne({ userId, year }).lean(),
         Invoice.countDocuments({
           userId,
@@ -409,6 +471,8 @@ router.get(
         }),
       ]);
 
+    const clientNames = new Map(clients.map((client) => [client._id.toString(), clientPrimaryName(client)]));
+
     const summary = buildExpenseSummary({
       year,
       timeZone,
@@ -423,6 +487,14 @@ router.get(
         travelKind: expense.travelKind,
         homeOfficeTreatment: expense.homeOfficeTreatment,
         miles: expense.miles,
+        mileageFrom: expense.mileageFrom,
+        mileageTo: expense.mileageTo,
+        countsToward1099: expense.countsToward1099,
+        payeeAuth0Id: expense.payeeAuth0Id,
+        reimbursedClientId: expense.reimbursedClientId?.toString(),
+        reimbursedClientName: expense.reimbursedClientId
+          ? clientNames.get(expense.reimbursedClientId.toString()) || ''
+          : '',
       })),
       subscriptions: subscriptions.map((sub): SummarySubscriptionInput => ({
         _id: sub._id.toString(),
@@ -453,14 +525,29 @@ router.get(
           totalEarned: stub.totalEarned || 0,
           paidAt: stub.payout!.paidAt as Date,
           payeeName: stub.clientInfo?.name || 'Team member',
+          payeeAuth0Id: stub.payout?.payeeAuth0Id,
           invoiceNumber: stub.invoiceNumber,
         })),
+      outsideCash: outsideCash.map((row) => ({
+        _id: row._id.toString(),
+        date: row.date,
+        amount: row.amount,
+        description: row.description,
+        payer: row.payer,
+      })),
+      payees: payees.map((payee) => ({
+        _id: payee._id.toString(),
+        auth0Id: payee.auth0Id,
+        name: payee.name,
+        w9OnFile: payee.w9OnFile,
+      })),
       settings: settings
         ? {
             homeSquareFeet: settings.homeSquareFeet,
             officeSquareFeet: settings.officeSquareFeet,
             mileageBands: settings.mileageBands,
             setAsidePercent: settings.setAsidePercent,
+            form1099Threshold: settings.form1099Threshold,
             retirementTargets: settings.retirementTargets,
           }
         : null,
@@ -522,6 +609,15 @@ router.put(
         doc.setAsidePercent = undefined;
       } else {
         doc.setAsidePercent = requirePercent(body.setAsidePercent, 'Set-aside percent');
+      }
+    }
+    if (Object.prototype.hasOwnProperty.call(body, 'form1099Threshold')) {
+      if (body.form1099Threshold == null || body.form1099Threshold === '') {
+        doc.form1099Threshold = undefined;
+      } else {
+        const threshold = requireFinite(body.form1099Threshold, '1099 threshold');
+        if (threshold < 0) throw createError('1099 threshold cannot be negative', 400);
+        doc.form1099Threshold = Math.round(threshold * 100) / 100;
       }
     }
     if (Object.prototype.hasOwnProperty.call(body, 'retirementTargets')) {
@@ -678,6 +774,83 @@ router.delete(
   })
 );
 
+function outsideCashFields(body: Record<string, unknown>) {
+  const amount = requireFinite(body.amount, 'Amount');
+  if (!(amount > 0)) throw createError('Amount must be greater than 0', 400);
+  return {
+    date: requireDate(body.date, 'Date'),
+    amount: Math.round(amount * 100) / 100,
+    description: requireText(body.description, 'Description', 500),
+    payer: optionalText(body.payer, 'Payer', 200),
+  };
+}
+
+router.get(
+  '/outside-cash',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { userId } = await requireWorkspace(req);
+    const query: Record<string, unknown> = { userId };
+    const startDate = typeof req.query.startDate === 'string' ? req.query.startDate : '';
+    const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : '';
+    if (startDate || endDate) {
+      const date: Record<string, Date> = {};
+      if (startDate) date.$gte = parseDateStart(startDate);
+      if (endDate) date.$lte = parseDateStart(endDate);
+      query.date = date;
+    }
+    const rows = await OutsideIncome.find(query).sort({ date: -1 });
+    res.json(rows);
+  })
+);
+
+router.post(
+  '/outside-cash',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { userId, actorId } = await requireWorkspace(req);
+    const fields = outsideCashFields((req.body ?? {}) as Record<string, unknown>);
+    const row = await OutsideIncome.create({
+      ...fields,
+      userId,
+      createdByAuth0Id: actorId,
+    });
+    res.status(201).json(row);
+  })
+);
+
+router.put(
+  '/outside-cash/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { userId } = await requireWorkspace(req);
+    const id = String(req.params.id);
+    assertObjectId(id);
+    const row = await OutsideIncome.findOne({ _id: id, userId });
+    if (!row) throw createError('Cash receipt not found', 404);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (body.date !== undefined) row.date = requireDate(body.date, 'Date');
+    if (body.amount !== undefined) {
+      const amount = requireFinite(body.amount, 'Amount');
+      if (!(amount > 0)) throw createError('Amount must be greater than 0', 400);
+      row.amount = Math.round(amount * 100) / 100;
+    }
+    if (body.description !== undefined) row.description = requireText(body.description, 'Description', 500);
+    if (body.payer !== undefined) row.payer = optionalText(body.payer, 'Payer', 500);
+    await row.save();
+    res.json(row);
+  })
+);
+
+router.delete(
+  '/outside-cash/:id',
+  asyncHandler(async (req: AuthRequest, res: Response) => {
+    const { userId } = await requireWorkspace(req);
+    const id = String(req.params.id);
+    assertObjectId(id);
+    const row = await OutsideIncome.findOneAndDelete({ _id: id, userId });
+    if (!row) throw createError('Cash receipt not found', 404);
+    res.json({ message: 'Cash receipt deleted' });
+  })
+);
+
 router.get(
   '/',
   asyncHandler(async (req: AuthRequest, res: Response) => {
@@ -717,7 +890,9 @@ router.post(
       category: 'OTHER',
       date: new Date(),
     });
-    applyExpenseFields(expense, (req.body ?? {}) as Record<string, unknown>, false);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    applyExpenseFields(expense, body, false);
+    await applyLinkedFields(expense, body, false, userId);
     await expense.save();
     res.status(201).json(expense);
   })
@@ -796,7 +971,9 @@ router.put(
     assertObjectId(id);
     const expense = await BusinessExpense.findOne({ _id: id, userId });
     if (!expense) throw createError('Expense not found', 404);
-    applyExpenseFields(expense, (req.body ?? {}) as Record<string, unknown>, true);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    applyExpenseFields(expense, body, true);
+    await applyLinkedFields(expense, body, true, userId);
     await expense.save();
     res.json(expense);
   })
