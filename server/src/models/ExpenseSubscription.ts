@@ -1,5 +1,5 @@
 import mongoose, { Document, Schema } from 'mongoose';
-import type { ExpenseCategory, SubscriptionCadence } from '../utils/expenseCategories';
+import type { ExpenseCategory, HomeOfficeTreatment, SubscriptionCadence } from '../utils/expenseCategories';
 
 export interface ISubscriptionOverride {
   year: number;
@@ -21,6 +21,7 @@ export interface IExpenseSubscription extends Document {
   notes?: string;
   deductiblePercent: number;
   category: ExpenseCategory;
+  homeOfficeTreatment?: HomeOfficeTreatment;
   overrides: ISubscriptionOverride[];
   createdAt: Date;
   updatedAt: Date;
@@ -63,10 +64,12 @@ const ExpenseSubscriptionSchema = new Schema<IExpenseSubscription>(
         'PAYMENT_FEES',
         'EDUCATION',
         'OTHER',
+        'HOME_OFFICE',
       ],
       required: true,
       default: 'SOFTWARE',
     },
+    homeOfficeTreatment: { type: String, enum: ['INDIRECT', 'DIRECT'] },
     overrides: { type: [OverrideSchema], default: [] },
   },
   { timestamps: true }

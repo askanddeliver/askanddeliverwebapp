@@ -262,6 +262,7 @@ function Expenses() {
             key={`home-${year}-${summary.settings.homeSquareFeet ?? 'h'}-${summary.settings.officeSquareFeet ?? 'o'}`}
             year={year}
             expenses={expenses}
+            subscriptions={subscriptions}
             summary={summary}
             onChanged={() => void load()}
             saving={savingSqft}

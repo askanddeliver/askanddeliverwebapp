@@ -1280,6 +1280,7 @@ export interface ExpenseSubscription {
   notes?: string;
   deductiblePercent: number;
   category: ExpenseCategory;
+  homeOfficeTreatment?: HomeOfficeTreatment;
   overrides: ExpenseSubscriptionOverride[];
   createdAt: string;
   updatedAt: string;

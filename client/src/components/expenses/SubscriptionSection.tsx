@@ -24,7 +24,7 @@ export function SubscriptionSection({ year, subscriptions, summary, onChanged }:
   const [editing, setEditing] = useState<ExpenseSubscription | null | undefined>(undefined);
   const [monthEdit, setMonthEdit] = useState<{ id: string; month: number } | null>(null);
 
-  const visible = subscriptions.filter((sub) => overlapsYear(sub, year));
+  const visible = subscriptions.filter((sub) => sub.category !== 'HOME_OFFICE' && overlapsYear(sub, year));
 
   return (
     <section className="card">
@@ -132,7 +132,7 @@ function overlapsYear(sub: ExpenseSubscription, year: number): boolean {
   return startKey <= yearEnd && endKey >= yearStart;
 }
 
-function MonthOverride({
+export function MonthOverride({
   year,
   subscription,
   month,

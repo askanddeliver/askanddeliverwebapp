@@ -966,6 +966,7 @@ export interface SubscriptionWritePayload {
   notes?: string;
   deductiblePercent?: number;
   category: ExpenseCategory;
+  homeOfficeTreatment?: HomeOfficeTreatment;
   overrides?: ExpenseSubscriptionOverride[];
 }
 

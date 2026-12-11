@@ -133,6 +133,7 @@ export interface SummarySubscriptionInput {
   notes?: string;
   deductiblePercent: number;
   category: ExpenseCategory;
+  homeOfficeTreatment?: HomeOfficeTreatment;
   overrides?: SummaryOverrideInput[];
 }
 
@@ -430,7 +431,18 @@ export function buildExpenseSummary(input: {
       }
       const amount =
         override?.amount != null && Number.isFinite(override.amount) ? override.amount : sub.amount;
-      const deductibleAmount = roundMoney(amount * (sub.deductiblePercent / 100));
+      let ratio = 1;
+      if (sub.category === 'HOME_OFFICE' && sub.homeOfficeTreatment === 'INDIRECT') {
+        if (home.ratio == null) {
+          indirectMissingRatio = true;
+          ratio = 0;
+        } else {
+          ratio = home.ratio;
+        }
+      }
+      const deductibleAmount = roundMoney(amount * (sub.deductiblePercent / 100) * ratio);
+      const deductiblePercent =
+        ratio === 1 ? sub.deductiblePercent : roundMoney(sub.deductiblePercent * ratio);
       const day = 1;
       subscriptionMonths.push({
         subscriptionId: sub._id,
@@ -440,7 +452,9 @@ export function buildExpenseSummary(input: {
         baseAmount: sub.amount,
       });
       const note = sub.notes?.trim();
-      const cadenceLabel = sub.cadence === 'ANNUAL' ? 'Annual subscription' : 'Monthly subscription';
+      const cadenceLabel = sub.category === 'HOME_OFFICE'
+        ? (sub.cadence === 'ANNUAL' ? 'Annual home cost' : 'Monthly home cost')
+        : (sub.cadence === 'ANNUAL' ? 'Annual subscription' : 'Monthly subscription');
       lines.push({
         id: `${sub._id}:${year}-${month}`,
         source: 'subscription',
@@ -449,10 +463,13 @@ export function buildExpenseSummary(input: {
         category: sub.category,
         categoryLabel: EXPENSE_CATEGORY_LABELS[sub.category],
         vendor: sub.vendor,
-        description: note ? `${cadenceLabel}. ${note}` : cadenceLabel,
+        description: sub.category === 'HOME_OFFICE'
+          ? (note || cadenceLabel)
+          : (note ? `${cadenceLabel}. ${note}` : cadenceLabel),
         amount: roundMoney(amount),
-        deductiblePercent: sub.deductiblePercent,
+        deductiblePercent,
         deductibleAmount,
+        homeOfficeTreatment: sub.homeOfficeTreatment,
         subscriptionId: sub._id,
       });
     }

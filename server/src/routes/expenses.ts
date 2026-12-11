@@ -23,6 +23,7 @@ import {
   isExpenseCategory,
   isHomeOfficeTreatment,
   isRetirementAccount,
+  type HomeOfficeTreatment,
   isSubscriptionCadence,
   isSubscriptionCategory,
   isTravelKind,
@@ -290,7 +291,17 @@ function subscriptionFields(body: Record<string, unknown>, partial: boolean, cur
     ? parseCategory(body.category ?? 'SOFTWARE')
     : current!.category;
   if (!isSubscriptionCategory(category)) {
-    throw createError('Mileage and home office are recorded as individual costs', 400);
+    throw createError('Mileage is recorded as individual trips', 400);
+  }
+  let homeOfficeTreatment: HomeOfficeTreatment | undefined;
+  if (category === 'HOME_OFFICE') {
+    const treatment = body.homeOfficeTreatment !== undefined || !partial
+      ? body.homeOfficeTreatment
+      : current?.homeOfficeTreatment;
+    if (!isHomeOfficeTreatment(treatment)) {
+      throw createError('Home office costs are indirect or direct', 400);
+    }
+    homeOfficeTreatment = treatment;
   }
   let billMonth = body.billMonth !== undefined || !partial
     ? body.billMonth
@@ -333,6 +344,7 @@ function subscriptionFields(body: Record<string, unknown>, partial: boolean, cur
     deductiblePercent,
     notes,
     overrides,
+    homeOfficeTreatment,
   };
 }
 
@@ -423,6 +435,7 @@ router.get(
         notes: sub.notes,
         deductiblePercent: sub.deductiblePercent,
         category: sub.category,
+        homeOfficeTreatment: sub.homeOfficeTreatment,
         overrides: sub.overrides,
       })),
       retirement: retirement.map((row) => ({
@@ -572,6 +585,7 @@ router.put(
     if (!fields.endDate) row.endDate = undefined;
     if (!fields.notes) row.notes = undefined;
     if (!fields.billMonth) row.billMonth = undefined;
+    if (!fields.homeOfficeTreatment) row.homeOfficeTreatment = undefined;
     await row.save();
     res.json(row);
   })

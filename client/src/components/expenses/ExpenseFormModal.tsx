@@ -1,21 +1,25 @@
 import { FormEvent, useState } from 'react';
 import { expensesApi } from '../../services/api';
-import type { BusinessExpense, ExpenseCategory, HomeOfficeTreatment, TravelKind } from '../../types';
+import type { BusinessExpense, ExpenseCategory, ExpenseSubscription, HomeOfficeTreatment, TravelKind } from '../../types';
 import { toUTCStartOfDay } from '../../utils/calculations';
 import { ExpenseModal } from './ExpenseModal';
 import {
   COST_CATEGORIES,
   EXPENSE_CATEGORY_LABELS,
   HOME_OFFICE_LABELS,
+  MONTH_LABELS,
   TRAVEL_KIND_LABELS,
   defaultDeductiblePercent,
   expenseErrorMessage,
   toDateInputValue,
 } from './expenseLabels';
 
+type HomeCadence = 'ONE_TIME' | 'MONTHLY' | 'ANNUAL';
+
 interface ExpenseFormModalProps {
   title: string;
   initial?: BusinessExpense | null;
+  initialSubscription?: ExpenseSubscription | null;
   lockedCategory?: ExpenseCategory;
   defaultCategory?: ExpenseCategory;
   onClose: () => void;
@@ -25,23 +29,44 @@ interface ExpenseFormModalProps {
 export function ExpenseFormModal({
   title,
   initial,
+  initialSubscription,
   lockedCategory,
   defaultCategory = 'SOFTWARE',
   onClose,
   onSaved,
 }: ExpenseFormModalProps) {
-  const startingCategory = lockedCategory || initial?.category || defaultCategory;
-  const [date, setDate] = useState(initial ? toDateInputValue(initial.date) : toDateInputValue(new Date().toISOString()));
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : '');
+  const startingCategory = lockedCategory || initial?.category || initialSubscription?.category || defaultCategory;
+  const [date, setDate] = useState(
+    initialSubscription
+      ? toDateInputValue(initialSubscription.startDate)
+      : initial
+        ? toDateInputValue(initial.date)
+        : toDateInputValue(new Date().toISOString())
+  );
+  const [amount, setAmount] = useState(
+    initialSubscription ? String(initialSubscription.amount) : initial ? String(initial.amount) : ''
+  );
   const [category, setCategory] = useState<ExpenseCategory>(startingCategory);
-  const [vendor, setVendor] = useState(initial?.vendor || '');
-  const [description, setDescription] = useState(initial?.description || '');
-  const [percent, setPercent] = useState(String(initial?.deductiblePercent ?? defaultDeductiblePercent(startingCategory)));
+  const [vendor, setVendor] = useState(initialSubscription?.vendor || initial?.vendor || '');
+  const [description, setDescription] = useState(
+    initialSubscription ? (initialSubscription.notes || initialSubscription.vendor) : (initial?.description || '')
+  );
+  const [percent, setPercent] = useState(String(
+    initialSubscription?.deductiblePercent
+      ?? initial?.deductiblePercent
+      ?? defaultDeductiblePercent(startingCategory)
+  ));
   const [percentTouched, setPercentTouched] = useState(false);
   const [travelKind, setTravelKind] = useState<TravelKind>(initial?.travelKind || 'AIRFARE');
-  const [treatment, setTreatment] = useState<HomeOfficeTreatment>(initial?.homeOfficeTreatment || 'INDIRECT');
+  const [treatment, setTreatment] = useState<HomeOfficeTreatment>(
+    initialSubscription?.homeOfficeTreatment || initial?.homeOfficeTreatment || 'INDIRECT'
+  );
+  const [cadence, setCadence] = useState<HomeCadence>(initialSubscription?.cadence || 'ONE_TIME');
+  const [billMonth, setBillMonth] = useState(String(initialSubscription?.billMonth || new Date().getMonth() + 1));
+  const [endDate, setEndDate] = useState(toDateInputValue(initialSubscription?.endDate));
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [recordId, setRecordId] = useState(initial?._id ?? '');
+  const [subscriptionId, setSubscriptionId] = useState(initialSubscription?._id ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +101,51 @@ export function ExpenseFormModal({
 
     setSaving(true);
     try {
+      if (lockedCategory === 'HOME_OFFICE' && (cadence === 'MONTHLY' || cadence === 'ANNUAL')) {
+        const subscriptionPayload = {
+          vendor: vendor.trim() || description.trim(),
+          amount: parsedAmount,
+          cadence,
+          billMonth: cadence === 'ANNUAL' ? Number(billMonth) : undefined,
+          startDate: toUTCStartOfDay(date),
+          endDate: endDate ? toUTCStartOfDay(endDate) : '',
+          category: 'HOME_OFFICE' as const,
+          notes: description.trim(),
+          deductiblePercent: parsedPercent,
+          homeOfficeTreatment: treatment,
+        };
+        if (subscriptionId) {
+          await expensesApi.updateSubscription(subscriptionId, subscriptionPayload);
+        } else {
+          const created = await expensesApi.createSubscription(subscriptionPayload);
+          setSubscriptionId(created.data._id);
+          if (recordId) {
+            await expensesApi.delete(recordId);
+            setRecordId('');
+          }
+        }
+        onSaved();
+        return;
+      }
+
+      if (subscriptionId) {
+        const created = await expensesApi.create({
+          date: toUTCStartOfDay(date),
+          amount: parsedAmount,
+          category,
+          vendor: vendor.trim() || undefined,
+          description: description.trim(),
+          deductiblePercent: parsedPercent,
+          homeOfficeTreatment: treatment,
+        });
+        await expensesApi.deleteSubscription(subscriptionId);
+        setSubscriptionId('');
+        setRecordId(created.data._id);
+        if (receiptFile) await expensesApi.uploadReceipt(created.data._id, receiptFile);
+        onSaved();
+        return;
+      }
+
       const payload = {
         date: toUTCStartOfDay(date),
         amount: parsedAmount,
@@ -111,14 +181,16 @@ export function ExpenseFormModal({
     }
   };
 
+  const repeatingHome = lockedCategory === 'HOME_OFFICE' && cadence !== 'ONE_TIME';
+
   const onDelete = async () => {
-    if (!recordId) return;
-    if (!window.confirm('Delete this cost?')) return;
+    if (!recordId && !subscriptionId) return;
+    if (!window.confirm(subscriptionId ? 'Delete this repeating home cost? Filled months will drop out of the year.' : 'Delete this cost?')) return;
     setSaving(true);
     try {
-      await expensesApi.delete(recordId);
+      if (repeatingHome && subscriptionId) await expensesApi.deleteSubscription(subscriptionId);
+      else if (recordId) await expensesApi.delete(recordId);
       onSaved();
-      onClose();
     } catch (err) {
       setError(expenseErrorMessage(err, 'Could not delete this cost.'));
       setSaving(false);
@@ -144,12 +216,48 @@ export function ExpenseFormModal({
         {error && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>
         )}
+        {lockedCategory === 'HOME_OFFICE' && (
+          <label className="block text-sm font-medium text-gray-700">
+            How often
+            <select
+              className="input mt-1"
+              value={cadence}
+              onChange={(e) => setCadence(e.target.value as HomeCadence)}
+            >
+              <option value="ONE_TIME">One time</option>
+              <option value="MONTHLY">Monthly</option>
+              <option value="ANNUAL">Annual</option>
+            </select>
+            {repeatingHome && (
+              <span className="mt-1 block text-xs font-normal text-gray-500">
+                The amount repeats through the year, including the start and end months. The home office share is applied to each one. You can skip or change a month from the list after saving.
+              </span>
+            )}
+          </label>
+        )}
         <label className="block text-sm font-medium text-gray-700">
-          Date
+          {repeatingHome ? 'Start date' : 'Date'}
           <input type="date" className="input mt-1" value={date} onChange={(e) => setDate(e.target.value)} required />
         </label>
+        {cadence === 'ANNUAL' && lockedCategory === 'HOME_OFFICE' && (
+          <label className="block text-sm font-medium text-gray-700">
+            Billing month
+            <select className="input mt-1" value={billMonth} onChange={(e) => setBillMonth(e.target.value)}>
+              {MONTH_LABELS.map((label, index) => (
+                <option key={label} value={index + 1}>{label}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {repeatingHome && (
+          <label className="block text-sm font-medium text-gray-700">
+            End date
+            <input type="date" className="input mt-1" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <span className="mt-1 block text-xs font-normal text-gray-500">Leave blank while the bill is still active. The end month still counts in full.</span>
+          </label>
+        )}
         <label className="block text-sm font-medium text-gray-700">
-          Amount
+          {repeatingHome ? 'Amount each period' : 'Amount'}
           <input
             type="number"
             step="0.01"
@@ -159,7 +267,11 @@ export function ExpenseFormModal({
             placeholder="0.00"
             required
           />
-          <span className="mt-1 block text-xs font-normal text-gray-500">Use a negative amount for a refund.</span>
+          <span className="mt-1 block text-xs font-normal text-gray-500">
+            {repeatingHome
+              ? 'Enter the full bill. Indirect costs are reduced by the office share when the year is totaled.'
+              : 'Use a negative amount for a refund.'}
+          </span>
         </label>
         {lockedCategory ? (
           <p className="text-sm text-gray-600">
@@ -255,6 +367,7 @@ export function ExpenseFormModal({
             </span>
           )}
         </label>
+        {!repeatingHome && (
         <label className="block text-sm font-medium text-gray-700">
           Receipt
           <input
@@ -265,7 +378,8 @@ export function ExpenseFormModal({
           />
           <span className="mt-1 block text-xs font-normal text-gray-500">JPEG, PNG, GIF, WebP, or PDF. 15 MB max.</span>
         </label>
-        {initial?.receiptUrl && (
+        )}
+        {initial?.receiptUrl && !repeatingHome && (
           <div className="flex items-center justify-between gap-3 text-sm">
             <a href={initial.receiptUrl} target="_blank" rel="noreferrer" className="link">
               {initial.receiptOriginalName || 'View receipt'}
@@ -276,7 +390,7 @@ export function ExpenseFormModal({
           </div>
         )}
         <div className="flex items-center justify-between gap-3 pt-2">
-          {recordId ? (
+          {recordId || subscriptionId ? (
             <button type="button" className="text-sm text-red-600 hover:text-red-700" onClick={onDelete} disabled={saving}>
               Delete
             </button>

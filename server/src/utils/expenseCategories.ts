@@ -99,7 +99,7 @@ export function defaultDeductiblePercent(category: ExpenseCategory): number {
   return category === 'MEALS' ? 50 : 100;
 }
 
-/** Subscriptions are repeating bills. Mileage and home office stay on their own logs. */
+/** Repeating bills. Mileage stays a trip log. Home office may repeat from its own form. */
 export function isSubscriptionCategory(category: ExpenseCategory): boolean {
-  return category !== 'MILEAGE' && category !== 'HOME_OFFICE';
+  return category !== 'MILEAGE';
 }
