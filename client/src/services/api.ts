@@ -61,6 +61,17 @@ import type {
   ProjectDocument,
   ProjectDocumentsResponse,
   ProjectTaskSuggestion,
+  BusinessExpense,
+  ExpenseSubscription,
+  ExpenseSummary,
+  ExpenseSettingsUpdate,
+  RetirementContribution,
+  ExpenseCategory,
+  TravelKind,
+  HomeOfficeTreatment,
+  SubscriptionCadence,
+  RetirementAccount,
+  ExpenseSubscriptionOverride,
 } from '../types';
 import type { DashboardPeriodParams } from '../utils/calculations';
 
@@ -929,6 +940,70 @@ export const portalApi = {
       `/portal/projects/${projectId}/task-suggestions`,
       data
     ),
+};
+
+export interface ExpenseWritePayload {
+  date: string;
+  amount?: number;
+  category: ExpenseCategory;
+  vendor?: string;
+  description: string;
+  deductiblePercent?: number;
+  travelKind?: TravelKind;
+  homeOfficeTreatment?: HomeOfficeTreatment;
+  miles?: number;
+  mileageFrom?: string;
+  mileageTo?: string;
+}
+
+export interface SubscriptionWritePayload {
+  vendor: string;
+  amount: number;
+  cadence: SubscriptionCadence;
+  billMonth?: number;
+  startDate: string;
+  endDate?: string;
+  notes?: string;
+  deductiblePercent?: number;
+  category: ExpenseCategory;
+  overrides?: ExpenseSubscriptionOverride[];
+}
+
+export const expensesApi = {
+  summary: (params: { year: number; startDate: string; endDate: string; timeZone: string }) =>
+    api.get<ExpenseSummary>('/expenses/summary', { params }),
+  list: (params?: { startDate?: string; endDate?: string; category?: ExpenseCategory }) =>
+    api.get<BusinessExpense[]>('/expenses', { params }),
+  create: (data: ExpenseWritePayload) => api.post<BusinessExpense>('/expenses', data),
+  update: (id: string, data: Partial<ExpenseWritePayload>) =>
+    api.put<BusinessExpense>(`/expenses/${id}`, data),
+  delete: (id: string) => api.delete(`/expenses/${id}`),
+  uploadReceipt: (id: string, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post<BusinessExpense>(`/expenses/${id}/receipt`, formData);
+  },
+  deleteReceipt: (id: string) => api.delete<BusinessExpense>(`/expenses/${id}/receipt`),
+  listSubscriptions: () => api.get<ExpenseSubscription[]>('/expenses/subscriptions'),
+  createSubscription: (data: SubscriptionWritePayload) =>
+    api.post<ExpenseSubscription>('/expenses/subscriptions', data),
+  updateSubscription: (id: string, data: Partial<SubscriptionWritePayload>) =>
+    api.put<ExpenseSubscription>(`/expenses/subscriptions/${id}`, data),
+  deleteSubscription: (id: string) => api.delete(`/expenses/subscriptions/${id}`),
+  listRetirement: (params?: { startDate?: string; endDate?: string }) =>
+    api.get<RetirementContribution[]>('/expenses/retirement', { params }),
+  createRetirement: (data: {
+    date: string;
+    amount: number;
+    account: RetirementAccount;
+    notes?: string;
+  }) => api.post<RetirementContribution>('/expenses/retirement', data),
+  updateRetirement: (
+    id: string,
+    data: Partial<{ date: string; amount: number; account: RetirementAccount; notes?: string }>
+  ) => api.put<RetirementContribution>(`/expenses/retirement/${id}`, data),
+  deleteRetirement: (id: string) => api.delete(`/expenses/retirement/${id}`),
+  updateSettings: (data: ExpenseSettingsUpdate) => api.put('/expenses/settings', data),
 };
 
 // Member hub (member + admin dogfooding)

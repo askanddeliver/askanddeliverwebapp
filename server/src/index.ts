@@ -38,6 +38,7 @@ import dashboardRoutes from './routes/dashboard';
 import insightRoutes from './routes/insights';
 import invoiceRoutes from './routes/invoices';
 import proposalRoutes from './routes/proposals';
+import expenseRoutes from './routes/expenses';
 import webhookRoutes from './routes/webhooks';
 
 const app = express();
@@ -98,6 +99,7 @@ app.use('/api/projects/:projectId/documents', projectDocumentRoutes);
 app.use('/api/projects/:projectId/task-suggestions', projectTaskSuggestionRoutes);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/proposals', proposalRoutes);
+app.use('/api/expenses', expenseRoutes);
 
 // Legacy: local uploads no longer used — files are stored in Cloudinary
 

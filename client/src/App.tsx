@@ -32,6 +32,7 @@ import Reports from './pages/Reports';
 import Insights from './pages/Insights';
 import SavedReports from './pages/SavedReports';
 import Payroll from './pages/Payroll';
+import Expenses from './pages/Expenses';
 import Backups from './pages/Backups';
 import Invoices from './pages/Invoices';
 import Proposals from './pages/Proposals';
@@ -342,6 +343,18 @@ function App() {
             <ProtectedRoute>
               <AdminRoute>
                 <Backups />
+              </AdminRoute>
+            </ProtectedRoute>
+          </Layout>
+        }
+      />
+      <Route
+        path="/expenses"
+        element={
+          <Layout>
+            <ProtectedRoute>
+              <AdminRoute>
+                <Expenses />
               </AdminRoute>
             </ProtectedRoute>
           </Layout>

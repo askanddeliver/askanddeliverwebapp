@@ -1196,3 +1196,203 @@ export interface AuthState {
   user: User | null;
   token: string | null;
 }
+
+export const EXPENSE_CATEGORIES = [
+  'SOFTWARE',
+  'EQUIPMENT',
+  'TRAVEL',
+  'MILEAGE',
+  'HOME_OFFICE',
+  'MEALS',
+  'PHONE_INTERNET',
+  'INSURANCE',
+  'SUPPLIES',
+  'ADVERTISING',
+  'PROFESSIONAL_SERVICES',
+  'PAYMENT_FEES',
+  'EDUCATION',
+  'OTHER',
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export const TRAVEL_KINDS = ['AIRFARE', 'LODGING', 'GROUND', 'OTHER'] as const;
+export type TravelKind = (typeof TRAVEL_KINDS)[number];
+
+export const HOME_OFFICE_TREATMENTS = ['INDIRECT', 'DIRECT'] as const;
+export type HomeOfficeTreatment = (typeof HOME_OFFICE_TREATMENTS)[number];
+
+export const SUBSCRIPTION_CADENCES = ['MONTHLY', 'ANNUAL'] as const;
+export type SubscriptionCadence = (typeof SUBSCRIPTION_CADENCES)[number];
+
+export const RETIREMENT_ACCOUNTS = [
+  'SOLO_401K_EMPLOYEE',
+  'SOLO_401K_EMPLOYER',
+  'ROTH_IRA',
+  'TRADITIONAL_IRA',
+  'OTHER',
+] as const;
+export type RetirementAccount = (typeof RETIREMENT_ACCOUNTS)[number];
+
+export interface ExpenseMileageBand {
+  startMonth: number;
+  startDay: number;
+  centsPerMile: number;
+}
+
+export interface ExpenseSubscriptionOverride {
+  year: number;
+  month: number;
+  skipped: boolean;
+  amount?: number;
+}
+
+export interface BusinessExpense {
+  _id: string;
+  date: string;
+  amount: number;
+  category: ExpenseCategory;
+  vendor?: string;
+  description: string;
+  deductiblePercent: number;
+  travelKind?: TravelKind;
+  homeOfficeTreatment?: HomeOfficeTreatment;
+  miles?: number;
+  mileageFrom?: string;
+  mileageTo?: string;
+  receiptUrl?: string;
+  receiptPublicId?: string;
+  receiptOriginalName?: string;
+  receiptMimeType?: string;
+  status: 'RECORDED' | 'SUBMITTED' | 'APPROVED' | 'DECLINED';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpenseSubscription {
+  _id: string;
+  vendor: string;
+  amount: number;
+  cadence: SubscriptionCadence;
+  billMonth?: number;
+  startDate: string;
+  endDate?: string;
+  notes?: string;
+  deductiblePercent: number;
+  category: ExpenseCategory;
+  overrides: ExpenseSubscriptionOverride[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RetirementContribution {
+  _id: string;
+  date: string;
+  amount: number;
+  account: RetirementAccount;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExpensePeriodTotals {
+  key: string;
+  label: string;
+  dueLabel?: string;
+  start: string;
+  end: string;
+  cashCollected: number;
+  deductibleExpenses: number;
+  profit: number;
+  setAside: number | null;
+}
+
+export interface ExpenseSummaryLine {
+  id: string;
+  source: 'manual' | 'subscription' | 'mileage' | 'payroll';
+  localDate: string;
+  month: number;
+  category: string;
+  categoryLabel: string;
+  vendor: string;
+  description: string;
+  amount: number;
+  deductiblePercent: number;
+  deductibleAmount: number;
+  travelKind?: TravelKind;
+  homeOfficeTreatment?: HomeOfficeTreatment;
+  miles?: number;
+  subscriptionId?: string;
+  expenseId?: string;
+}
+
+export interface ExpenseCategoryTotal {
+  category: string;
+  label: string;
+  amount: number;
+  deductible: number;
+}
+
+export interface SubscriptionMonthState {
+  subscriptionId: string;
+  month: number;
+  state: 'billed' | 'skipped' | 'inactive';
+  amount: number | null;
+  baseAmount: number;
+}
+
+export interface ExpenseRetirementTargets {
+  solo401kEmployee: number;
+  solo401kEmployer: number;
+  rothIra: number;
+}
+
+export interface ExpenseYearSettingsView {
+  year: number;
+  homeSquareFeet: number | null;
+  officeSquareFeet: number | null;
+  businessUsePercent: number | null;
+  mileageBands: ExpenseMileageBand[];
+  mileageRateSource: 'default' | 'saved' | 'missing';
+  setAsidePercent: number | null;
+  retirementTargets: ExpenseRetirementTargets;
+  persisted: boolean;
+}
+
+export interface ExpenseSummary {
+  year: number;
+  timeZone: string;
+  settings: ExpenseYearSettingsView;
+  warnings: string[];
+  paidInvoicesMissingPaidAt: number;
+  payStubsMissingPaidAt: number;
+  yearTotals: ExpensePeriodTotals;
+  months: ExpensePeriodTotals[];
+  calendarQuarters: ExpensePeriodTotals[];
+  estimatedTaxWindows: ExpensePeriodTotals[];
+  byCategory: ExpenseCategoryTotal[];
+  lines: ExpenseSummaryLine[];
+  subscriptionMonths: SubscriptionMonthState[];
+  retirement: {
+    targets: ExpenseRetirementTargets;
+    loggedByAccount: { account: RetirementAccount; label: string; amount: number }[];
+    remaining: {
+      solo401kEmployee: number | null;
+      solo401kEmployer: number | null;
+      rothIra: number | null;
+    };
+  };
+}
+
+export interface ExpenseSettingsUpdate {
+  year: number;
+  homeSquareFeet?: number | null;
+  officeSquareFeet?: number | null;
+  mileageBands?: ExpenseMileageBand[];
+  setAsidePercent?: number | null;
+  retirementTargets?: {
+    solo401kEmployee?: number | null;
+    solo401kEmployer?: number | null;
+    rothIra?: number | null;
+  };
+}

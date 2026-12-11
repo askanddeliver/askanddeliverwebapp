@@ -13,6 +13,7 @@ const ROUTE_CRUMB: Record<string, string> = {
   '/backups': 'Backups',
   '/invoices': 'Invoices',
   '/payroll': 'Payroll',
+  '/expenses': 'Expenses',
   '/proposals': 'Proposals',
   '/clients': 'Clients',
   '/internal-workspace': 'Internal Workspace',

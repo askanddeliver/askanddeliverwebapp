@@ -24,6 +24,7 @@ import {
   Library,
   Wallet,
   Gauge,
+  CircleDollarSign,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useUserRole } from '../contexts/UserContext';
@@ -63,6 +64,13 @@ const navSections: NavSection[] = [
       { to: '/payroll', label: 'Payroll', icon: Wallet, adminOnly: true },
       { to: '/backups', label: 'Backups', icon: Database, adminOnly: true },
       { to: '/proposals', label: 'Proposals', icon: FileStack, adminOnly: true },
+    ],
+  },
+  {
+    label: 'Finances',
+    adminOnly: true,
+    items: [
+      { to: '/expenses', label: 'Expenses', icon: CircleDollarSign, adminOnly: true },
     ],
   },
   {

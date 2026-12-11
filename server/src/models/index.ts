@@ -74,3 +74,9 @@ export {
   IProposalAccentSnapshot,
 } from './Proposal';
 export type { ProposalStatus } from './Proposal';
+export { BusinessExpense, IBusinessExpense } from './BusinessExpense';
+export { ExpenseSubscription, IExpenseSubscription } from './ExpenseSubscription';
+export type { ISubscriptionOverride } from './ExpenseSubscription';
+export { ExpenseYearSettings, IExpenseYearSettings } from './ExpenseYearSettings';
+export type { IMileageBand, IRetirementTargets } from './ExpenseYearSettings';
+export { RetirementContribution, IRetirementContribution } from './RetirementContribution';
